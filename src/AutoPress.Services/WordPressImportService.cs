@@ -1,0 +1,308 @@
+using System.Net.Http.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using AutoPress.Models.Imports;
+using AutoPress.Models.Posts;
+using AutoPress.Storage;
+using AutoPress.Storage.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace AutoPress.Services;
+
+public sealed partial class WordPressImportService(HttpClient http, AppDbContext db)
+{
+    public async Task<WordPressImportResult> ImportAsync(
+        Uri baseUri,
+        int perPage = 50,
+        int? maxPages = null,
+        CancellationToken cancellationToken = default)
+    {
+        http.BaseAddress = baseUri;
+
+        var importedCategories = await ImportCategoriesAsync(perPage, cancellationToken);
+        var importedTags = await ImportTagsAsync(perPage, cancellationToken);
+        var result = new WordPressImportResult
+        {
+            ImportedCategories = importedCategories,
+            ImportedTags = importedTags
+        };
+
+        var page = 1;
+        while (maxPages is null || page <= maxPages)
+        {
+            var posts = await GetJsonAsync<List<WpPost>>(
+                $"/wp-json/wp/v2/posts?per_page={perPage}&page={page}&_embed=1",
+                cancellationToken);
+
+            if (posts.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var wpPost in posts)
+            {
+                var mediaImported = await UpsertPostAsync(wpPost, cancellationToken);
+                result = result with
+                {
+                    ImportedPosts = result.ImportedPosts + 1,
+                    ImportedMedia = result.ImportedMedia + mediaImported
+                };
+            }
+
+            page++;
+        }
+
+        return result;
+    }
+
+    private async Task<int> ImportCategoriesAsync(int perPage, CancellationToken cancellationToken)
+    {
+        var imported = 0;
+        var page = 1;
+
+        while (true)
+        {
+            var categories = await GetJsonAsync<List<WpTerm>>(
+                $"/wp-json/wp/v2/categories?per_page={perPage}&page={page}",
+                cancellationToken);
+
+            if (categories.Count == 0)
+            {
+                return imported;
+            }
+
+            foreach (var item in categories)
+            {
+                var category = await db.Categories.SingleOrDefaultAsync(x => x.WordPressId == item.Id, cancellationToken)
+                    ?? new CategoryEntity { WordPressId = item.Id, Name = item.Name, Slug = item.Slug };
+
+                category.Name = item.Name;
+                category.Slug = NormalizeSlug(item.Slug);
+                category.Description = StripHtml(item.Description);
+
+                if (category.Id == 0)
+                {
+                    db.Categories.Add(category);
+                }
+
+                imported++;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            page++;
+        }
+    }
+
+    private async Task<int> ImportTagsAsync(int perPage, CancellationToken cancellationToken)
+    {
+        var imported = 0;
+        var page = 1;
+
+        while (true)
+        {
+            var tags = await GetJsonAsync<List<WpTerm>>(
+                $"/wp-json/wp/v2/tags?per_page={perPage}&page={page}",
+                cancellationToken);
+
+            if (tags.Count == 0)
+            {
+                return imported;
+            }
+
+            foreach (var item in tags)
+            {
+                var tag = await db.Tags.SingleOrDefaultAsync(x => x.WordPressId == item.Id, cancellationToken)
+                    ?? new TagEntity { WordPressId = item.Id, Name = item.Name, Slug = item.Slug };
+
+                tag.Name = item.Name;
+                tag.Slug = NormalizeSlug(item.Slug);
+                tag.Description = StripHtml(item.Description);
+
+                if (tag.Id == 0)
+                {
+                    db.Tags.Add(tag);
+                }
+
+                imported++;
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            page++;
+        }
+    }
+
+    private async Task<int> UpsertPostAsync(WpPost wpPost, CancellationToken cancellationToken)
+    {
+        var post = await db.Posts
+            .Include(x => x.Categories)
+            .Include(x => x.Tags)
+            .SingleOrDefaultAsync(x => x.WordPressId == wpPost.Id, cancellationToken)
+            ?? new PostEntity
+            {
+                WordPressId = wpPost.Id,
+                CreatedAt = ToUtc(wpPost.DateGmt) ?? DateTimeOffset.UtcNow,
+                Title = TrimTo(Rendered(wpPost.Title), 1_000),
+                Slug = NormalizeSlug(wpPost.Slug),
+                Content = Rendered(wpPost.Content)
+            };
+
+        post.Title = TrimTo(Rendered(wpPost.Title), 1_000);
+        post.Slug = NormalizeSlug(wpPost.Slug);
+        post.Content = Rendered(wpPost.Content);
+        post.Excerpt = TrimTo(StripHtml(Rendered(wpPost.Excerpt)), 500);
+        post.Status = wpPost.Status == "publish" ? PostStatus.Published : PostStatus.Draft;
+        post.PublishedAt = ToUtc(wpPost.DateGmt);
+        post.SeoTitle = TrimTo(Rendered(wpPost.Title), 300);
+        post.SeoDescription = TrimTo(StripHtml(Rendered(wpPost.Excerpt)), 500);
+        post.CanonicalUrl = wpPost.Link;
+        post.NoIndex = false;
+        post.UpdatedAt = DateTimeOffset.UtcNow;
+
+        var mediaImported = await UpsertFeaturedMediaAsync(post, wpPost, cancellationToken);
+
+        if (post.Id == 0)
+        {
+            db.Posts.Add(post);
+        }
+
+        await SyncCategoriesAsync(post, wpPost.Categories, cancellationToken);
+        await SyncTagsAsync(post, wpPost.Tags, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return mediaImported;
+    }
+
+    private async Task<int> UpsertFeaturedMediaAsync(PostEntity post, WpPost wpPost, CancellationToken cancellationToken)
+    {
+        var featured = wpPost.Embedded?.FeaturedMedia?.FirstOrDefault();
+        if (featured is null)
+        {
+            post.FeaturedImageId = null;
+            return 0;
+        }
+
+        var media = await db.MediaFiles.SingleOrDefaultAsync(x => x.WordPressId == featured.Id, cancellationToken)
+            ?? new MediaFileEntity
+            {
+                WordPressId = featured.Id,
+                FileName = Path.GetFileName(new Uri(featured.SourceUrl).LocalPath),
+                StoragePath = featured.SourceUrl,
+                PublicUrl = featured.SourceUrl,
+                ContentType = featured.MimeType ?? "image/jpeg",
+                CreatedAt = ToUtc(featured.Date) ?? DateTimeOffset.UtcNow
+            };
+
+        media.FileName = Path.GetFileName(new Uri(featured.SourceUrl).LocalPath);
+        media.StoragePath = featured.SourceUrl;
+        media.PublicUrl = featured.SourceUrl;
+        media.ContentType = featured.MimeType ?? "image/jpeg";
+        media.Size = featured.MediaDetails?.FileSize ?? 0;
+        media.AltText = TrimTo(string.IsNullOrWhiteSpace(featured.AltText) ? post.Title : featured.AltText, 500);
+
+        if (media.Id == 0)
+        {
+            db.MediaFiles.Add(media);
+        }
+
+        post.FeaturedImage = media;
+        return 1;
+    }
+
+    private async Task SyncCategoriesAsync(PostEntity post, IReadOnlyList<long> wordPressIds, CancellationToken cancellationToken)
+    {
+        var ids = await db.Categories
+            .Where(category => category.WordPressId != null && wordPressIds.Contains(category.WordPressId.Value))
+            .Select(category => category.Id)
+            .ToListAsync(cancellationToken);
+
+        post.Categories.RemoveAll(link => !ids.Contains(link.CategoryId));
+        foreach (var id in ids)
+        {
+            if (post.Categories.All(link => link.CategoryId != id))
+            {
+                post.Categories.Add(new PostCategoryEntity { CategoryId = id });
+            }
+        }
+    }
+
+    private async Task SyncTagsAsync(PostEntity post, IReadOnlyList<long> wordPressIds, CancellationToken cancellationToken)
+    {
+        var ids = await db.Tags
+            .Where(tag => tag.WordPressId != null && wordPressIds.Contains(tag.WordPressId.Value))
+            .Select(tag => tag.Id)
+            .ToListAsync(cancellationToken);
+
+        post.Tags.RemoveAll(link => !ids.Contains(link.TagId));
+        foreach (var id in ids)
+        {
+            if (post.Tags.All(link => link.TagId != id))
+            {
+                post.Tags.Add(new PostTagEntity { TagId = id });
+            }
+        }
+    }
+
+    private async Task<T> GetJsonAsync<T>(string path, CancellationToken cancellationToken)
+        where T : new()
+    {
+        using var response = await http.GetAsync(path, cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.BadRequest || response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return new T();
+        }
+
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<T>(cancellationToken: cancellationToken) ?? new T();
+    }
+
+    private static string Rendered(WpRendered? rendered) => rendered?.Rendered ?? string.Empty;
+    private static string NormalizeSlug(string slug) => slug.Trim().Trim('/').ToLowerInvariant();
+    private static string StripHtml(string html) => WhitespaceRegex().Replace(HtmlRegex().Replace(html, " "), " ").Trim();
+    private static string TrimTo(string value, int length) => value.Length <= length ? value : value[..length].Trim();
+    private static DateTimeOffset? ToUtc(DateTime? value) =>
+        value is null ? null : new DateTimeOffset(DateTime.SpecifyKind(value.Value, DateTimeKind.Utc));
+
+    [GeneratedRegex("<.*?>")]
+    private static partial Regex HtmlRegex();
+
+    [GeneratedRegex("\\s+")]
+    private static partial Regex WhitespaceRegex();
+
+    private sealed record WpRendered([property: JsonPropertyName("rendered")] string Rendered);
+
+    private sealed record WpTerm(
+        [property: JsonPropertyName("id")] long Id,
+        [property: JsonPropertyName("name")] string Name,
+        [property: JsonPropertyName("slug")] string Slug,
+        [property: JsonPropertyName("description")] string Description);
+
+    private sealed record WpPost
+    {
+        [JsonPropertyName("id")] public long Id { get; init; }
+        [JsonPropertyName("date_gmt")] public DateTime? DateGmt { get; init; }
+        [JsonPropertyName("modified_gmt")] public DateTime? ModifiedGmt { get; init; }
+        [JsonPropertyName("slug")] public string Slug { get; init; } = string.Empty;
+        [JsonPropertyName("status")] public string Status { get; init; } = string.Empty;
+        [JsonPropertyName("link")] public string? Link { get; init; }
+        [JsonPropertyName("title")] public WpRendered? Title { get; init; }
+        [JsonPropertyName("content")] public WpRendered? Content { get; init; }
+        [JsonPropertyName("excerpt")] public WpRendered? Excerpt { get; init; }
+        [JsonPropertyName("categories")] public IReadOnlyList<long> Categories { get; init; } = [];
+        [JsonPropertyName("tags")] public IReadOnlyList<long> Tags { get; init; } = [];
+        [JsonPropertyName("_embedded")] public WpEmbedded? Embedded { get; init; }
+    }
+
+    private sealed record WpEmbedded([property: JsonPropertyName("wp:featuredmedia")] IReadOnlyList<WpMedia>? FeaturedMedia);
+
+    private sealed record WpMedia
+    {
+        [JsonPropertyName("id")] public long Id { get; init; }
+        [JsonPropertyName("date")] public DateTime? Date { get; init; }
+        [JsonPropertyName("source_url")] public string SourceUrl { get; init; } = string.Empty;
+        [JsonPropertyName("mime_type")] public string? MimeType { get; init; }
+        [JsonPropertyName("alt_text")] public string? AltText { get; init; }
+        [JsonPropertyName("media_details")] public WpMediaDetails? MediaDetails { get; init; }
+    }
+
+    private sealed record WpMediaDetails([property: JsonPropertyName("filesize")] long? FileSize);
+}

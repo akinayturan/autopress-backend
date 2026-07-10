@@ -1,0 +1,47 @@
+using AutoPress.Models.Media;
+using AutoPress.Query.Projections;
+using AutoPress.Storage;
+using AutoPress.Storage.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace AutoPress.Services;
+
+public sealed class MediaService(AppDbContext db, IFileStorage fileStorage)
+{
+    public async Task<MediaFileDto> UploadAsync(
+        Stream stream,
+        string fileName,
+        string contentType,
+        string? altText,
+        CancellationToken cancellationToken = default)
+    {
+        var stored = await fileStorage.SaveAsync(stream, fileName, contentType, cancellationToken);
+        var entity = new MediaFileEntity
+        {
+            FileName = stored.FileName,
+            StoragePath = stored.StoragePath,
+            PublicUrl = stored.PublicUrl,
+            ContentType = stored.ContentType,
+            Size = stored.Size,
+            AltText = altText?.Trim(),
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        db.MediaFiles.Add(entity);
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            await fileStorage.DeleteAsync(stored.StoragePath, cancellationToken);
+            throw;
+        }
+
+        return await db.MediaFiles.AsNoTracking()
+            .Where(file => file.Id == entity.Id)
+            .ToMediaFileDtos()
+            .SingleAsync(cancellationToken);
+    }
+}

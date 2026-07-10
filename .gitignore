@@ -1,0 +1,15 @@
+bin/
+obj/
+/packages/
+riderModule.iml
+/_ReSharper.Caches/
+.idea
+.DS_Store
+.env
+src/prompt.txt
+src/promt_special.csv
+src/prompts_publish_list.csv
+src/prompts_publish_wp.csv
+src/files/*
+src/AutoPress.Api.Server/uploads/*
+!src/AutoPress.Api.Server/uploads/.gitkeep
