@@ -5,14 +5,21 @@ namespace AutoPress.Query.Projections;
 
 public static class PostProjections
 {
-    public static IQueryable<PostDto> ToPostDtos(this IQueryable<PostEntity> query)
+    public static IQueryable<PostDto> ToPostDtos(this IQueryable<PostEntity> query, bool includeContent = true)
         => query.Select(post => new PostDto
         {
             Id = post.Id,
             WordPressId = post.WordPressId,
+            PostType = post.PostType,
             Title = post.Title,
+            TitleTr = post.TitleTr,
+            TitleEn = post.TitleEn,
+            TitlePt = post.TitlePt,
             Slug = post.Slug,
-            Content = post.Content,
+            Content = includeContent ? post.Content : string.Empty,
+            ContentTr = includeContent ? post.ContentTr : null,
+            ContentEn = includeContent ? post.ContentEn : null,
+            ContentPt = includeContent ? post.ContentPt : null,
             Excerpt = post.Excerpt,
             Status = post.Status,
             PublishedAt = post.PublishedAt,

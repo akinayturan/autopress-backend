@@ -17,7 +17,11 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             post.ToTable("posts");
             post.HasIndex(x => x.Slug).IsUnique();
             post.HasIndex(x => x.WordPressId).IsUnique();
+            post.Property(x => x.PostType).HasMaxLength(32);
             post.Property(x => x.Title).HasMaxLength(1_000);
+            post.Property(x => x.TitleTr).HasMaxLength(1_000);
+            post.Property(x => x.TitleEn).HasMaxLength(1_000);
+            post.Property(x => x.TitlePt).HasMaxLength(1_000);
             post.Property(x => x.Slug).HasMaxLength(300);
             post.Property(x => x.Excerpt).HasMaxLength(500);
             post.Property(x => x.SeoTitle).HasMaxLength(300);

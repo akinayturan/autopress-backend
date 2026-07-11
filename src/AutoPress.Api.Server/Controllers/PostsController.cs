@@ -13,8 +13,11 @@ public sealed class PostsController(PostService posts) : ControllerBase
         [FromQuery] string? category,
         [FromQuery] string? tag,
         [FromQuery] bool publishedOnly,
+        [FromQuery] string? postType,
+        [FromQuery] bool includeContent,
+        [FromQuery] int? take,
         CancellationToken cancellationToken)
-        => posts.ListAsync(category, tag, publishedOnly, cancellationToken);
+        => posts.ListAsync(category, tag, publishedOnly, postType, includeContent, take, cancellationToken);
 
     [HttpGet("{slug}")]
     public async Task<ActionResult<PostDto>> Get(string slug, CancellationToken cancellationToken)

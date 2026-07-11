@@ -12,6 +12,9 @@ public sealed class PostService(AppDbContext db)
         string? category = null,
         string? tag = null,
         bool publishedOnly = false,
+        string? postType = null,
+        bool includeContent = true,
+        int? take = null,
         CancellationToken cancellationToken = default)
     {
         var query = db.Posts.AsNoTracking();
@@ -31,10 +34,22 @@ public sealed class PostService(AppDbContext db)
             query = query.Where(post => post.Tags.Any(x => x.Tag.Slug == NormalizeSlug(tag)));
         }
 
-        return query
+        if (!string.IsNullOrWhiteSpace(postType))
+        {
+            query = query.Where(post => post.PostType == postType);
+        }
+
+        IQueryable<PostEntity> ordered = query
             .AsNoTracking()
-            .OrderByDescending(post => post.PublishedAt ?? post.CreatedAt)
-            .ToPostDtos()
+            .OrderByDescending(post => post.PublishedAt ?? post.CreatedAt);
+
+        if (take is > 0)
+        {
+            ordered = ordered.Take(Math.Min(take.Value, 200));
+        }
+
+        return ordered
+            .ToPostDtos(includeContent)
             .ToListAsync(cancellationToken);
     }
 
@@ -52,9 +67,16 @@ public sealed class PostService(AppDbContext db)
         var post = new PostEntity
         {
             CreatedAt = DateTimeOffset.UtcNow,
+            PostType = string.IsNullOrWhiteSpace(request.PostType) ? "post" : request.PostType.Trim(),
             Title = request.Title.Trim(),
+            TitleTr = request.TitleTr?.Trim(),
+            TitleEn = request.TitleEn?.Trim(),
+            TitlePt = request.TitlePt?.Trim(),
             Slug = NormalizeSlug(request.Slug),
             Content = request.Content,
+            ContentTr = request.ContentTr,
+            ContentEn = request.ContentEn,
+            ContentPt = request.ContentPt,
             Excerpt = request.Excerpt?.Trim(),
             Status = request.Status,
             PublishedAt = ResolvePublishedAt(request),
@@ -91,8 +113,15 @@ public sealed class PostService(AppDbContext db)
         }
 
         post.Title = request.Title.Trim();
+        post.TitleTr = request.TitleTr?.Trim();
+        post.TitleEn = request.TitleEn?.Trim();
+        post.TitlePt = request.TitlePt?.Trim();
+        post.PostType = string.IsNullOrWhiteSpace(request.PostType) ? "post" : request.PostType.Trim();
         post.Slug = NormalizeSlug(request.Slug);
         post.Content = request.Content;
+        post.ContentTr = request.ContentTr;
+        post.ContentEn = request.ContentEn;
+        post.ContentPt = request.ContentPt;
         post.Excerpt = request.Excerpt?.Trim();
         post.Status = request.Status;
         post.PublishedAt = ResolvePublishedAt(request);

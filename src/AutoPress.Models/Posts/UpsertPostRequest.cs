@@ -2,9 +2,16 @@ namespace AutoPress.Models.Posts;
 
 public sealed record UpsertPostRequest
 {
+    public string PostType { get; init; } = "post";
     public required string Title { get; init; }
+    public string? TitleTr { get; init; }
+    public string? TitleEn { get; init; }
+    public string? TitlePt { get; init; }
     public required string Slug { get; init; }
     public required string Content { get; init; }
+    public string? ContentTr { get; init; }
+    public string? ContentEn { get; init; }
+    public string? ContentPt { get; init; }
     public string? Excerpt { get; init; }
     public PostStatus Status { get; init; } = PostStatus.Draft;
     public DateTimeOffset? PublishedAt { get; init; }

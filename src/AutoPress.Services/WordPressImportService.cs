@@ -133,6 +133,10 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
 
     private async Task<int> UpsertPostAsync(WpPost wpPost, CancellationToken cancellationToken)
     {
+        var title = TrimTo(Rendered(wpPost.Title), 1_000);
+        var content = Rendered(wpPost.Content);
+        var titles = SplitTitle(title);
+        var contents = SplitContent(content);
         var post = await db.Posts
             .Include(x => x.Categories)
             .Include(x => x.Tags)
@@ -141,18 +145,26 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
             {
                 WordPressId = wpPost.Id,
                 CreatedAt = ToUtc(wpPost.DateGmt) ?? DateTimeOffset.UtcNow,
-                Title = TrimTo(Rendered(wpPost.Title), 1_000),
+                PostType = "post",
+                Title = title,
                 Slug = NormalizeSlug(wpPost.Slug),
-                Content = Rendered(wpPost.Content)
+                Content = content
             };
 
-        post.Title = TrimTo(Rendered(wpPost.Title), 1_000);
+        post.Title = title;
+        post.TitleTr = titles.Tr;
+        post.TitleEn = titles.En;
+        post.TitlePt = titles.Pt;
+        post.PostType = "post";
         post.Slug = NormalizeSlug(wpPost.Slug);
-        post.Content = Rendered(wpPost.Content);
+        post.Content = content;
+        post.ContentTr = contents.Tr;
+        post.ContentEn = contents.En;
+        post.ContentPt = contents.Pt;
         post.Excerpt = TrimTo(StripHtml(Rendered(wpPost.Excerpt)), 500);
         post.Status = wpPost.Status == "publish" ? PostStatus.Published : PostStatus.Draft;
         post.PublishedAt = ToUtc(wpPost.DateGmt);
-        post.SeoTitle = TrimTo(Rendered(wpPost.Title), 300);
+        post.SeoTitle = TrimTo(titles.Tr ?? title, 300);
         post.SeoDescription = TrimTo(StripHtml(Rendered(wpPost.Excerpt)), 500);
         post.CanonicalUrl = wpPost.Link;
         post.NoIndex = false;
@@ -262,11 +274,64 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
     private static DateTimeOffset? ToUtc(DateTime? value) =>
         value is null ? null : new DateTimeOffset(DateTime.SpecifyKind(value.Value, DateTimeKind.Utc));
 
+    private static LanguageParts SplitTitle(string title)
+    {
+        var parts = title
+            .Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+
+        return new LanguageParts(
+            parts.ElementAtOrDefault(0),
+            parts.ElementAtOrDefault(1),
+            parts.ElementAtOrDefault(2));
+    }
+
+    private static LanguageParts SplitContent(string content)
+    {
+        var matches = ContentLanguageRegex().Matches(content);
+        if (matches.Count == 0)
+        {
+            return new LanguageParts(null, null, null);
+        }
+
+        string? tr = null;
+        string? en = null;
+        string? pt = null;
+
+        for (var index = 0; index < matches.Count; index++)
+        {
+            var match = matches[index];
+            var start = match.Index + match.Length;
+            var end = index + 1 < matches.Count ? matches[index + 1].Index : content.Length;
+            var section = content[start..end].Trim();
+            var marker = match.Groups[1].Value;
+
+            if (marker.StartsWith("🇹🇷", StringComparison.Ordinal))
+            {
+                tr = section;
+            }
+            else if (marker.StartsWith("🇬🇧", StringComparison.Ordinal))
+            {
+                en = section;
+            }
+            else if (marker.StartsWith("🇧🇷", StringComparison.Ordinal))
+            {
+                pt = section;
+            }
+        }
+
+        return new LanguageParts(tr, en, pt);
+    }
+
     [GeneratedRegex("<.*?>")]
     private static partial Regex HtmlRegex();
 
     [GeneratedRegex("\\s+")]
     private static partial Regex WhitespaceRegex();
+
+    [GeneratedRegex(@"(?:<p>\s*)?(🇹🇷\s*Türkçe\s*\||🇬🇧\s*English\s*\||🇧🇷\s*Português\s*\(Brasil\)\s*\|)(?:\s*</p>)?", RegexOptions.IgnoreCase)]
+    private static partial Regex ContentLanguageRegex();
+
+    private sealed record LanguageParts(string? Tr, string? En, string? Pt);
 
     private sealed record WpRendered([property: JsonPropertyName("rendered")] string Rendered);
 

@@ -9,9 +9,16 @@ public sealed class PostEntity
     public long Id { get; set; }
 
     public long? WordPressId { get; set; }
+    public required string PostType { get; set; }
     public required string Title { get; set; }
+    public string? TitleTr { get; set; }
+    public string? TitleEn { get; set; }
+    public string? TitlePt { get; set; }
     public required string Slug { get; set; }
     public required string Content { get; set; }
+    public string? ContentTr { get; set; }
+    public string? ContentEn { get; set; }
+    public string? ContentPt { get; set; }
     public string? Excerpt { get; set; }
     public PostStatus Status { get; set; }
     public DateTimeOffset? PublishedAt { get; set; }
