@@ -25,12 +25,6 @@ def relative_to_workspace(path, workspace_root):
     return path.resolve().relative_to(workspace_root.resolve()).as_posix()
 
 
-def read_text(path):
-    if path is None or not path.exists():
-        return ""
-    return path.read_text(encoding="utf-8-sig", errors="replace").strip()
-
-
 def read_csv(path):
     if not path.exists():
         return []
@@ -74,6 +68,8 @@ def prompt_status(record):
 
 def collect_prompt_records(files_root, workspace_root):
     records = {}
+    template_path = workspace_root / "files/other/prompt.txt"
+    template_file_path = relative_to_workspace(template_path, workspace_root) if template_path.exists() else "files/other/prompt.txt"
 
     for prompt_path in sorted(files_root.glob("20??-??-??/prompt-*.txt")):
         rel_path = relative_to_workspace(prompt_path, workspace_root)
@@ -95,9 +91,7 @@ def collect_prompt_records(files_root, workspace_root):
             "prompt_order": prompt_order,
             "category_name": "",
             "topic_title": "",
-            "prompt_text": read_text(prompt_path),
-            "article_text": read_text(article_path),
-            "prompt_file_path": rel_path,
+            "template_file_path": template_file_path,
             "article_file_path": relative_to_workspace(article_path, workspace_root) if article_path.exists() else "",
             "image_file_path": relative_to_workspace(image_path, workspace_root) if image_path else "",
             "scheduled_at": "",
@@ -125,9 +119,7 @@ def overlay_publish_rows(records, rows, workspace_root, include_social=False):
                 "prompt_order": prompt_order,
                 "category_name": "",
                 "topic_title": "",
-                "prompt_text": "",
-                "article_text": "",
-                "prompt_file_path": clean(row.get("Prompt_File")),
+                "template_file_path": "files/other/prompt.txt",
                 "article_file_path": "",
                 "image_file_path": "",
                 "scheduled_at": "",
@@ -149,10 +141,6 @@ def overlay_publish_rows(records, rows, workspace_root, include_social=False):
         record["post_url"] = clean(row.get("Wp_Post_Url")) or record["post_url"]
         record["slug"] = clean(row.get("Slug")) or record["slug"]
         record["publish_result"] = clean(row.get("Publish_Result"), 1000) or record["publish_result"]
-
-        article_path = workspace_root / record["article_file_path"] if record["article_file_path"] else None
-        if not record["article_text"] and article_path is not None:
-            record["article_text"] = read_text(article_path)
 
         if include_social:
             social = record["social"].setdefault("Pinterest", {})
@@ -214,23 +202,21 @@ def psql_args(database_url):
     return args, env
 
 
-def import_records(database_url, content_rows, post_rows, social_rows):
+def import_records(database_url, input_rows, post_rows, social_rows):
     with tempfile.TemporaryDirectory() as tmp:
         tmp_path = Path(tmp)
-        content_csv = tmp_path / "content_prompts.csv"
+        input_csv = tmp_path / "prompt_inputs.csv"
         post_csv = tmp_path / "prompt_posts.csv"
         social_csv = tmp_path / "social_publications.csv"
         write_csv(
-            content_csv,
-            content_rows,
+            input_csv,
+            input_rows,
             [
                 "prompt_date",
                 "prompt_order",
                 "category_name",
                 "topic_title",
-                "prompt_text",
-                "article_text",
-                "prompt_file_path",
+                "template_file_path",
                 "article_file_path",
                 "image_file_path",
                 "status",
@@ -240,13 +226,14 @@ def import_records(database_url, content_rows, post_rows, social_rows):
         write_csv(
             post_csv,
             post_rows,
-            ["prompt_file_path", "wp_post_id", "slug", "post_url", "published_at", "publish_result"],
+            ["prompt_date", "prompt_order", "wp_post_id", "slug", "post_url", "published_at", "publish_result"],
         )
         write_csv(
             social_csv,
             social_rows,
             [
-                "prompt_file_path",
+                "prompt_date",
+                "prompt_order",
                 "platform",
                 "title",
                 "description",
@@ -262,21 +249,20 @@ def import_records(database_url, content_rows, post_rows, social_rows):
         )
 
         sql = f"""
-create temp table import_content_prompts (
+create temp table import_prompt_inputs (
     prompt_date date,
     prompt_order integer,
     category_name text,
     topic_title text,
-    prompt_text text,
-    article_text text,
-    prompt_file_path text,
+    template_file_path text,
     article_file_path text,
     image_file_path text,
     status text,
     scheduled_at timestamptz
 );
 create temp table import_prompt_posts (
-    prompt_file_path text,
+    prompt_date date,
+    prompt_order integer,
     wp_post_id bigint,
     slug text,
     post_url text,
@@ -284,7 +270,8 @@ create temp table import_prompt_posts (
     publish_result text
 );
 create temp table import_social_publications (
-    prompt_file_path text,
+    prompt_date date,
+    prompt_order integer,
     platform text,
     title text,
     description text,
@@ -297,18 +284,16 @@ create temp table import_social_publications (
     social_link text,
     publish_result text
 );
-\\copy import_content_prompts from '{content_csv.as_posix()}' with (format csv, header true)
+\\copy import_prompt_inputs from '{input_csv.as_posix()}' with (format csv, header true)
 \\copy import_prompt_posts from '{post_csv.as_posix()}' with (format csv, header true)
 \\copy import_social_publications from '{social_csv.as_posix()}' with (format csv, header true)
 
-insert into content_prompts (
+insert into prompt_inputs (
     "PromptDate",
     "PromptOrder",
     "CategoryId",
     "TopicTitle",
-    "PromptText",
-    "ArticleText",
-    "PromptFilePath",
+    "TemplateFilePath",
     "ArticleFilePath",
     "ImageFilePath",
     "Status",
@@ -321,16 +306,14 @@ select
     i.prompt_order,
     c."Id",
     nullif(i.topic_title, ''),
-    coalesce(i.prompt_text, ''),
-    nullif(i.article_text, ''),
-    i.prompt_file_path,
+    i.template_file_path,
     nullif(i.article_file_path, ''),
     nullif(i.image_file_path, ''),
     i.status,
     i.scheduled_at,
     now(),
     now()
-from import_content_prompts i
+from import_prompt_inputs i
 left join lateral (
     select "Id"
     from categories
@@ -339,22 +322,21 @@ left join lateral (
     order by "Id"
     limit 1
 ) c on true
-where i.prompt_file_path is not null and i.prompt_file_path <> ''
-on conflict ("PromptFilePath") do update set
+where i.prompt_date is not null and i.prompt_order is not null
+on conflict ("PromptDate", "PromptOrder") do update set
     "PromptDate" = excluded."PromptDate",
     "PromptOrder" = excluded."PromptOrder",
     "CategoryId" = excluded."CategoryId",
-    "TopicTitle" = coalesce(excluded."TopicTitle", content_prompts."TopicTitle"),
-    "PromptText" = excluded."PromptText",
-    "ArticleText" = coalesce(excluded."ArticleText", content_prompts."ArticleText"),
-    "ArticleFilePath" = coalesce(excluded."ArticleFilePath", content_prompts."ArticleFilePath"),
-    "ImageFilePath" = coalesce(excluded."ImageFilePath", content_prompts."ImageFilePath"),
+    "TopicTitle" = coalesce(excluded."TopicTitle", prompt_inputs."TopicTitle"),
+    "TemplateFilePath" = excluded."TemplateFilePath",
+    "ArticleFilePath" = coalesce(excluded."ArticleFilePath", prompt_inputs."ArticleFilePath"),
+    "ImageFilePath" = coalesce(excluded."ImageFilePath", prompt_inputs."ImageFilePath"),
     "Status" = excluded."Status",
-    "ScheduledAt" = coalesce(excluded."ScheduledAt", content_prompts."ScheduledAt"),
+    "ScheduledAt" = coalesce(excluded."ScheduledAt", prompt_inputs."ScheduledAt"),
     "UpdatedAt" = now();
 
 insert into prompt_posts (
-    "ContentPromptId",
+    "PromptInputId",
     "PostId",
     "WordPressPostId",
     "Slug",
@@ -365,17 +347,17 @@ insert into prompt_posts (
     "UpdatedAt"
 )
 select
-    cp."Id",
+    pi."Id",
     p."Id",
     i.wp_post_id,
     nullif(i.slug, ''),
     nullif(i.post_url, ''),
-    coalesce(i.published_at, cp."ScheduledAt"),
+    coalesce(i.published_at, pi."ScheduledAt"),
     nullif(i.publish_result, ''),
     now(),
     now()
 from import_prompt_posts i
-join content_prompts cp on cp."PromptFilePath" = i.prompt_file_path
+join prompt_inputs pi on pi."PromptDate" = i.prompt_date and pi."PromptOrder" = i.prompt_order
 left join lateral (
     select "Id"
     from posts
@@ -385,7 +367,7 @@ left join lateral (
     limit 1
 ) p on true
 where (i.wp_post_id is not null or nullif(i.slug, '') is not null or nullif(i.post_url, '') is not null or nullif(i.publish_result, '') is not null)
-on conflict ("ContentPromptId") do update set
+on conflict ("PromptInputId") do update set
     "PostId" = coalesce(excluded."PostId", prompt_posts."PostId"),
     "WordPressPostId" = coalesce(excluded."WordPressPostId", prompt_posts."WordPressPostId"),
     "Slug" = coalesce(excluded."Slug", prompt_posts."Slug"),
@@ -395,7 +377,7 @@ on conflict ("ContentPromptId") do update set
     "UpdatedAt" = now();
 
 insert into social_publications (
-    "ContentPromptId",
+    "PromptInputId",
     "Platform",
     "Title",
     "Description",
@@ -411,7 +393,7 @@ insert into social_publications (
     "UpdatedAt"
 )
 select
-    cp."Id",
+    pi."Id",
     i.platform,
     nullif(i.title, ''),
     nullif(i.description, ''),
@@ -426,9 +408,9 @@ select
     now(),
     now()
 from import_social_publications i
-join content_prompts cp on cp."PromptFilePath" = i.prompt_file_path
+join prompt_inputs pi on pi."PromptDate" = i.prompt_date and pi."PromptOrder" = i.prompt_order
 where nullif(i.platform, '') is not null
-on conflict ("ContentPromptId", "Platform") do update set
+on conflict ("PromptInputId", "Platform") do update set
     "Title" = coalesce(excluded."Title", social_publications."Title"),
     "Description" = coalesce(excluded."Description", social_publications."Description"),
     "AltText" = coalesce(excluded."AltText", social_publications."AltText"),
@@ -466,21 +448,19 @@ def main():
     overlay_publish_rows(records, read_csv(other / "prompts_publish_social.csv"), workspace_root, include_social=True)
     overlay_daily_pinterest(records, files_root)
 
-    content_rows = []
+    input_rows = []
     post_rows = []
     social_rows = []
 
     for record in sorted(records.values(), key=lambda item: (item["prompt_date"], item["prompt_order"])):
         record["status"] = prompt_status(record)
-        content_rows.append(
+        input_rows.append(
             {
                 "prompt_date": record["prompt_date"],
                 "prompt_order": record["prompt_order"],
                 "category_name": record["category_name"],
                 "topic_title": record["topic_title"],
-                "prompt_text": record["prompt_text"],
-                "article_text": record["article_text"],
-                "prompt_file_path": record["prompt_file_path"],
+                "template_file_path": record["template_file_path"],
                 "article_file_path": record["article_file_path"],
                 "image_file_path": record["image_file_path"],
                 "status": record["status"],
@@ -489,7 +469,8 @@ def main():
         )
         post_rows.append(
             {
-                "prompt_file_path": record["prompt_file_path"],
+                "prompt_date": record["prompt_date"],
+                "prompt_order": record["prompt_order"],
                 "wp_post_id": record["wp_post_id"],
                 "slug": record["slug"],
                 "post_url": record["post_url"],
@@ -498,16 +479,16 @@ def main():
             }
         )
         for social in record["social"].values():
-            social_rows.append({"prompt_file_path": record["prompt_file_path"], **social})
+            social_rows.append({"prompt_date": record["prompt_date"], "prompt_order": record["prompt_order"], **social})
 
-    print(f"content_prompts: {len(content_rows)}")
+    print(f"prompt_inputs: {len(input_rows)}")
     print(f"prompt_posts candidates: {sum(1 for row in post_rows if row['wp_post_id'] or row['slug'] or row['post_url'] or row['publish_result'])}")
     print(f"social_publications candidates: {len(social_rows)}")
 
     if args.dry_run:
         return
 
-    import_records(args.database_url, content_rows, post_rows, social_rows)
+    import_records(args.database_url, input_rows, post_rows, social_rows)
 
 
 if __name__ == "__main__":

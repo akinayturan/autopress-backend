@@ -7,8 +7,8 @@ public sealed class SocialPublicationEntity
     [Key]
     public long Id { get; set; }
 
-    public long ContentPromptId { get; set; }
-    public ContentPromptEntity ContentPrompt { get; set; } = null!;
+    public long PromptInputId { get; set; }
+    public PromptInputEntity PromptInput { get; set; } = null!;
     public required string Platform { get; set; }
     public string? Title { get; set; }
     public string? Description { get; set; }

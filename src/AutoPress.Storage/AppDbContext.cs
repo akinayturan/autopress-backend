@@ -10,7 +10,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<MediaFileEntity> MediaFiles => Set<MediaFileEntity>();
     public DbSet<CategoryEntity> Categories => Set<CategoryEntity>();
     public DbSet<TagEntity> Tags => Set<TagEntity>();
-    public DbSet<ContentPromptEntity> ContentPrompts => Set<ContentPromptEntity>();
+    public DbSet<PromptInputEntity> PromptInputs => Set<PromptInputEntity>();
     public DbSet<PromptPostEntity> PromptPosts => Set<PromptPostEntity>();
     public DbSet<SocialPublicationEntity> SocialPublications => Set<SocialPublicationEntity>();
 
@@ -126,21 +126,20 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
-        modelBuilder.Entity<ContentPromptEntity>(contentPrompt =>
+        modelBuilder.Entity<PromptInputEntity>(promptInput =>
         {
-            contentPrompt.ToTable("content_prompts");
-            contentPrompt.HasIndex(x => new { x.PromptDate, x.PromptOrder }).IsUnique();
-            contentPrompt.HasIndex(x => x.PromptFilePath).IsUnique();
-            contentPrompt.Property(x => x.TopicTitle).HasMaxLength(1_000);
-            contentPrompt.Property(x => x.PromptFilePath).HasMaxLength(1_000);
-            contentPrompt.Property(x => x.ArticleFilePath).HasMaxLength(1_000);
-            contentPrompt.Property(x => x.ImageFilePath).HasMaxLength(1_000);
-            contentPrompt.Property(x => x.Status).HasMaxLength(32);
-            contentPrompt.HasOne(x => x.Category)
+            promptInput.ToTable("prompt_inputs");
+            promptInput.HasIndex(x => new { x.PromptDate, x.PromptOrder }).IsUnique();
+            promptInput.Property(x => x.TopicTitle).HasMaxLength(1_000);
+            promptInput.Property(x => x.TemplateFilePath).HasMaxLength(1_000);
+            promptInput.Property(x => x.ArticleFilePath).HasMaxLength(1_000);
+            promptInput.Property(x => x.ImageFilePath).HasMaxLength(1_000);
+            promptInput.Property(x => x.Status).HasMaxLength(32);
+            promptInput.HasOne(x => x.Category)
                 .WithMany()
                 .HasForeignKey(x => x.CategoryId)
                 .OnDelete(DeleteBehavior.SetNull);
-            contentPrompt.HasOne(x => x.MediaFile)
+            promptInput.HasOne(x => x.MediaFile)
                 .WithMany()
                 .HasForeignKey(x => x.MediaFileId)
                 .OnDelete(DeleteBehavior.SetNull);
@@ -149,13 +148,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<PromptPostEntity>(promptPost =>
         {
             promptPost.ToTable("prompt_posts");
-            promptPost.HasIndex(x => x.ContentPromptId).IsUnique();
+            promptPost.HasIndex(x => x.PromptInputId).IsUnique();
             promptPost.Property(x => x.Slug).HasMaxLength(300);
             promptPost.Property(x => x.PostUrl).HasMaxLength(2_000);
             promptPost.Property(x => x.PublishResult).HasMaxLength(1_000);
-            promptPost.HasOne(x => x.ContentPrompt)
+            promptPost.HasOne(x => x.PromptInput)
                 .WithOne(x => x.PromptPost)
-                .HasForeignKey<PromptPostEntity>(x => x.ContentPromptId)
+                .HasForeignKey<PromptPostEntity>(x => x.PromptInputId)
                 .OnDelete(DeleteBehavior.Cascade);
             promptPost.HasOne(x => x.Post)
                 .WithMany()
@@ -166,7 +165,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<SocialPublicationEntity>(socialPublication =>
         {
             socialPublication.ToTable("social_publications");
-            socialPublication.HasIndex(x => new { x.ContentPromptId, x.Platform }).IsUnique();
+            socialPublication.HasIndex(x => new { x.PromptInputId, x.Platform }).IsUnique();
             socialPublication.Property(x => x.Platform).HasMaxLength(64);
             socialPublication.Property(x => x.Title).HasMaxLength(500);
             socialPublication.Property(x => x.Description).HasMaxLength(1_000);
@@ -178,9 +177,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             socialPublication.Property(x => x.ExternalUrl).HasMaxLength(2_000);
             socialPublication.Property(x => x.SocialLink).HasMaxLength(2_000);
             socialPublication.Property(x => x.PublishResult).HasMaxLength(1_000);
-            socialPublication.HasOne(x => x.ContentPrompt)
+            socialPublication.HasOne(x => x.PromptInput)
                 .WithMany(x => x.SocialPublications)
-                .HasForeignKey(x => x.ContentPromptId)
+                .HasForeignKey(x => x.PromptInputId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
     }

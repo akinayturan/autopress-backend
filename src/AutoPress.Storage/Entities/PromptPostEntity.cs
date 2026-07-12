@@ -7,8 +7,8 @@ public sealed class PromptPostEntity
     [Key]
     public long Id { get; set; }
 
-    public long ContentPromptId { get; set; }
-    public ContentPromptEntity ContentPrompt { get; set; } = null!;
+    public long PromptInputId { get; set; }
+    public PromptInputEntity PromptInput { get; set; } = null!;
     public long? PostId { get; set; }
     public PostEntity? Post { get; set; }
     public long? WordPressPostId { get; set; }

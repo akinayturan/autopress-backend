@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace AutoPress.Storage.Entities;
 
-public sealed class ContentPromptEntity
+public sealed class PromptInputEntity
 {
     [Key]
     public long Id { get; set; }
@@ -12,9 +12,7 @@ public sealed class ContentPromptEntity
     public long? CategoryId { get; set; }
     public CategoryEntity? Category { get; set; }
     public string? TopicTitle { get; set; }
-    public required string PromptText { get; set; }
-    public string? ArticleText { get; set; }
-    public required string PromptFilePath { get; set; }
+    public required string TemplateFilePath { get; set; }
     public string? ArticleFilePath { get; set; }
     public string? ImageFilePath { get; set; }
     public long? MediaFileId { get; set; }
