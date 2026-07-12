@@ -155,6 +155,9 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         post.TitleTr = titles.Tr;
         post.TitleEn = titles.En;
         post.TitlePt = titles.Pt;
+        post.SubtitleTr = contents.SubtitleTr;
+        post.SubtitleEn = contents.SubtitleEn;
+        post.SubtitlePt = contents.SubtitlePt;
         post.PostType = "post";
         post.Slug = NormalizeSlug(wpPost.Slug);
         post.Content = content;
@@ -290,12 +293,15 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         var matches = ContentLanguageRegex().Matches(content);
         if (matches.Count == 0)
         {
-            return new LanguageParts(null, null, null);
+        return new LanguageParts(null, null, null);
         }
 
         string? tr = null;
         string? en = null;
         string? pt = null;
+        string? subtitleTr = null;
+        string? subtitleEn = null;
+        string? subtitlePt = null;
 
         for (var index = 0; index < matches.Count; index++)
         {
@@ -307,19 +313,87 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
 
             if (marker.StartsWith("🇹🇷", StringComparison.Ordinal))
             {
-                tr = section;
+                (subtitleTr, tr) = ExtractSubtitle(section, "tr");
             }
             else if (marker.StartsWith("🇬🇧", StringComparison.Ordinal))
             {
-                en = section;
+                (subtitleEn, en) = ExtractSubtitle(section, "en");
             }
             else if (marker.StartsWith("🇧🇷", StringComparison.Ordinal))
             {
-                pt = section;
+                (subtitlePt, pt) = ExtractSubtitle(section, "pt");
             }
         }
 
-        return new LanguageParts(tr, en, pt);
+        return new LanguageParts(tr, en, pt, subtitleTr, subtitleEn, subtitlePt);
+    }
+
+    private static (string? Subtitle, string Body) ExtractSubtitle(string content, string locale)
+    {
+        var normalized = content.Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return (null, string.Empty);
+        }
+
+        var parts = Regex.Split(normalized, "\\n\\s*\\n", RegexOptions.None, TimeSpan.FromMilliseconds(100));
+        var first = parts.FirstOrDefault()?.Trim() ?? string.Empty;
+        if (StripHtml(first).Length > 260)
+        {
+            return (null, normalized);
+        }
+
+        var body = parts.Length > 1 ? string.Join("\n\n", parts.Skip(1)).Trim() : string.Empty;
+        return (ToTitleCase(first, locale), body);
+    }
+
+    private static string ToTitleCase(string value, string locale)
+    {
+        HashSet<string> smallWords = locale switch
+        {
+            "en" => ["a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "nor", "of", "on", "or", "the", "to", "with"],
+            "pt" => ["a", "as", "e", "em", "o", "os", "um", "uma", "de", "da", "das", "do", "dos", "na", "nas", "no", "nos", "por", "que"],
+            _ => []
+        };
+        var words = WhitespaceRegex().Split(StripHtml(value));
+        var output = new List<string>();
+        var forceCap = true;
+
+        for (var index = 0; index < words.Length; index++)
+        {
+            var word = words[index];
+            var lower = locale == "tr"
+                ? word.Replace('I', 'ı').Replace('İ', 'i').ToLowerInvariant()
+                : word.ToLowerInvariant();
+            var shouldLower = smallWords.Contains(lower) && !forceCap && index < words.Length - 1;
+            var converted = shouldLower ? lower : CapitalizeWord(lower, locale);
+            output.Add(converted);
+            forceCap = converted.EndsWith(':');
+        }
+
+        return TrimTo(string.Join(' ', output), 1_000);
+    }
+
+    private static string CapitalizeWord(string word, string locale)
+    {
+        if (string.IsNullOrWhiteSpace(word))
+        {
+            return word;
+        }
+
+        if (locale == "tr")
+        {
+            var first = word[0] switch
+            {
+                'i' => 'İ',
+                'ı' => 'I',
+                _ => char.ToUpperInvariant(word[0])
+            };
+
+            return first + word[1..];
+        }
+
+        return char.ToUpperInvariant(word[0]) + word[1..];
     }
 
     [GeneratedRegex("<.*?>")]
@@ -331,7 +405,13 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
     [GeneratedRegex(@"(?:<p>\s*)?(🇹🇷\s*Türkçe\s*\||🇬🇧\s*English\s*\||🇧🇷\s*Português\s*\(Brasil\)\s*\|)(?:\s*</p>)?", RegexOptions.IgnoreCase)]
     private static partial Regex ContentLanguageRegex();
 
-    private sealed record LanguageParts(string? Tr, string? En, string? Pt);
+    private sealed record LanguageParts(
+        string? Tr,
+        string? En,
+        string? Pt,
+        string? SubtitleTr = null,
+        string? SubtitleEn = null,
+        string? SubtitlePt = null);
 
     private sealed record WpRendered([property: JsonPropertyName("rendered")] string Rendered);
 

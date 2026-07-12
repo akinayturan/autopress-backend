@@ -37,6 +37,67 @@ def strip_html(value, limit=None):
     return clean(value, limit)
 
 
+EN_SMALL_WORDS = {"a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "nor", "of", "on", "or", "the", "to", "with"}
+PT_SMALL_WORDS = {"a", "as", "e", "em", "o", "os", "um", "uma", "de", "da", "das", "do", "dos", "na", "nas", "no", "nos", "por", "que"}
+
+
+def capitalize_word(word, locale):
+    if not word:
+        return word
+    if locale == "tr":
+        lowered = word.replace("I", "ı").replace("İ", "i").lower()
+        first = lowered[0].replace("i", "İ").replace("ı", "I").upper()
+        return first + lowered[1:]
+    lowered = word.lower()
+    return lowered[:1].upper() + lowered[1:]
+
+
+def title_case(value, locale):
+    small_words = EN_SMALL_WORDS if locale == "en" else PT_SMALL_WORDS if locale == "pt" else set()
+    tokens = re.split(r"(\s+)", strip_html(value))
+    result = []
+    force_cap = True
+    word_index = 0
+    word_count = len([token for token in tokens if token.strip()])
+
+    for token in tokens:
+        if not token.strip():
+            result.append(token)
+            continue
+        segments = token.split("-")
+        converted_segments = []
+        for segment_index, segment in enumerate(segments):
+            bare = re.sub(r"^[^\wÀ-ÿÇçĞğİıÖöŞşÜü]+|[^\wÀ-ÿÇçĞğİıÖöŞşÜü]+$", "", segment)
+            lower_bare = bare.lower()
+            should_small = (
+                locale in {"en", "pt"}
+                and lower_bare in small_words
+                and not force_cap
+                and word_index < word_count - 1
+                and segment_index == 0
+            )
+            converted = lower_bare if should_small else capitalize_word(bare, locale)
+            converted_segments.append(segment.replace(bare, converted, 1) if bare else segment)
+        converted_token = "-".join(converted_segments)
+        result.append(converted_token)
+        force_cap = converted_token.endswith(":")
+        word_index += 1
+
+    return clean("".join(result), 1000)
+
+
+def split_subtitle(value, locale):
+    content = (value or "").strip()
+    if not content:
+        return "", ""
+    parts = re.split(r"\n\s*\n", content, maxsplit=1)
+    first = parts[0].strip()
+    rest = parts[1].strip() if len(parts) > 1 else ""
+    if len(strip_html(first)) > 260:
+        return "", content
+    return title_case(first, locale), rest
+
+
 def split_title(value):
     parts = [part.strip() for part in (value or "").split("|")]
     parts = [part for part in parts if part]
@@ -54,7 +115,14 @@ def split_content(value):
         re.IGNORECASE,
     )
     matches = list(marker_re.finditer(content))
-    result = {"content_tr": "", "content_en": "", "content_pt": ""}
+    result = {
+        "content_tr": "",
+        "content_en": "",
+        "content_pt": "",
+        "subtitle_tr": "",
+        "subtitle_en": "",
+        "subtitle_pt": "",
+    }
     if not matches:
         return result
 
@@ -71,6 +139,10 @@ def split_content(value):
         start = match.end()
         end = matches[index + 1].start() if index + 1 < len(matches) else len(content)
         result[key] = content[start:end].strip()
+
+    result["subtitle_tr"], result["content_tr"] = split_subtitle(result["content_tr"], "tr")
+    result["subtitle_en"], result["content_en"] = split_subtitle(result["content_en"], "en")
+    result["subtitle_pt"], result["content_pt"] = split_subtitle(result["content_pt"], "pt")
 
     return result
 
@@ -251,6 +323,7 @@ create temporary table wxr_tags(wp_id bigint, slug text, name text, description 
 create temporary table wxr_media(wp_id bigint, file_name text, storage_path text, public_url text, content_type text, size bigint, alt_text text, created_at timestamptz);
 create temporary table wxr_posts(
   wp_id bigint, post_type text, title text, title_tr text, title_en text, title_pt text,
+  subtitle_tr text, subtitle_en text, subtitle_pt text,
   slug text, content text, content_tr text, content_en text, content_pt text, excerpt text, status text,
   published_at timestamptz, seo_title text, seo_description text, canonical_url text,
   featured_wp_id bigint, created_at timestamptz, updated_at timestamptz
@@ -288,12 +361,13 @@ set "FileName" = excluded."FileName",
     "AltText" = excluded."AltText";
 
 insert into posts (
-  "WordPressId", "PostType", "Title", "TitleTr", "TitleEn", "TitlePt", "Slug",
+  "WordPressId", "PostType", "Title", "TitleTr", "TitleEn", "TitlePt", "SubtitleTr", "SubtitleEn", "SubtitlePt", "Slug",
   "Content", "ContentTr", "ContentEn", "ContentPt", "Excerpt", "Status", "PublishedAt",
   "SeoTitle", "SeoDescription", "CanonicalUrl", "NoIndex", "FeaturedImageId", "CreatedAt", "UpdatedAt"
 )
 select p.wp_id, left(p.post_type, 32), left(p.title, 1000),
        nullif(left(p.title_tr, 1000), ''), nullif(left(p.title_en, 1000), ''), nullif(left(p.title_pt, 1000), ''),
+       nullif(left(p.subtitle_tr, 1000), ''), nullif(left(p.subtitle_en, 1000), ''), nullif(left(p.subtitle_pt, 1000), ''),
        left(p.slug, 300), p.content,
        nullif(p.content_tr, ''), nullif(p.content_en, ''), nullif(p.content_pt, ''), left(p.excerpt, 500),
        p.status, p.published_at, left(p.seo_title, 300), left(p.seo_description, 500), left(p.canonical_url, 2000),
@@ -306,6 +380,9 @@ set "PostType" = excluded."PostType",
     "TitleTr" = excluded."TitleTr",
     "TitleEn" = excluded."TitleEn",
     "TitlePt" = excluded."TitlePt",
+    "SubtitleTr" = excluded."SubtitleTr",
+    "SubtitleEn" = excluded."SubtitleEn",
+    "SubtitlePt" = excluded."SubtitlePt",
     "Slug" = excluded."Slug",
     "Content" = excluded."Content",
     "ContentTr" = excluded."ContentTr",
@@ -370,7 +447,7 @@ def main():
         write_csv(temp_path / "categories.csv", parsed[0], ["wp_id", "slug", "name", "description"])
         write_csv(temp_path / "tags.csv", parsed[1], ["wp_id", "slug", "name", "description"])
         write_csv(temp_path / "media.csv", parsed[2], ["wp_id", "file_name", "storage_path", "public_url", "content_type", "size", "alt_text", "created_at"])
-        write_csv(temp_path / "posts.csv", parsed[3], ["wp_id", "post_type", "title", "title_tr", "title_en", "title_pt", "slug", "content", "content_tr", "content_en", "content_pt", "excerpt", "status", "published_at", "seo_title", "seo_description", "canonical_url", "featured_wp_id", "created_at", "updated_at"])
+        write_csv(temp_path / "posts.csv", parsed[3], ["wp_id", "post_type", "title", "title_tr", "title_en", "title_pt", "subtitle_tr", "subtitle_en", "subtitle_pt", "slug", "content", "content_tr", "content_en", "content_pt", "excerpt", "status", "published_at", "seo_title", "seo_description", "canonical_url", "featured_wp_id", "created_at", "updated_at"])
         write_csv(temp_path / "post_categories.csv", parsed[4], ["post_wp_id", "slug"])
         write_csv(temp_path / "post_tags.csv", parsed[5], ["post_wp_id", "slug"])
         run_psql(args.database_url, temp_path)

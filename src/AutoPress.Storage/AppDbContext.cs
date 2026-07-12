@@ -22,6 +22,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             post.Property(x => x.TitleTr).HasMaxLength(1_000);
             post.Property(x => x.TitleEn).HasMaxLength(1_000);
             post.Property(x => x.TitlePt).HasMaxLength(1_000);
+            post.Property(x => x.SubtitleTr).HasMaxLength(1_000);
+            post.Property(x => x.SubtitleEn).HasMaxLength(1_000);
+            post.Property(x => x.SubtitlePt).HasMaxLength(1_000);
             post.Property(x => x.Slug).HasMaxLength(300);
             post.Property(x => x.Excerpt).HasMaxLength(500);
             post.Property(x => x.SeoTitle).HasMaxLength(300);

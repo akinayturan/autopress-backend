@@ -72,6 +72,9 @@ public sealed class PostService(AppDbContext db)
             TitleTr = request.TitleTr?.Trim(),
             TitleEn = request.TitleEn?.Trim(),
             TitlePt = request.TitlePt?.Trim(),
+            SubtitleTr = request.SubtitleTr?.Trim(),
+            SubtitleEn = request.SubtitleEn?.Trim(),
+            SubtitlePt = request.SubtitlePt?.Trim(),
             Slug = NormalizeSlug(request.Slug),
             Content = request.Content,
             ContentTr = request.ContentTr,
@@ -116,6 +119,9 @@ public sealed class PostService(AppDbContext db)
         post.TitleTr = request.TitleTr?.Trim();
         post.TitleEn = request.TitleEn?.Trim();
         post.TitlePt = request.TitlePt?.Trim();
+        post.SubtitleTr = request.SubtitleTr?.Trim();
+        post.SubtitleEn = request.SubtitleEn?.Trim();
+        post.SubtitlePt = request.SubtitlePt?.Trim();
         post.PostType = string.IsNullOrWhiteSpace(request.PostType) ? "post" : request.PostType.Trim();
         post.Slug = NormalizeSlug(request.Slug);
         post.Content = request.Content;

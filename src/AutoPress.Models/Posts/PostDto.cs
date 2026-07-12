@@ -12,6 +12,9 @@ public sealed record PostDto
     public string? TitleTr { get; init; }
     public string? TitleEn { get; init; }
     public string? TitlePt { get; init; }
+    public string? SubtitleTr { get; init; }
+    public string? SubtitleEn { get; init; }
+    public string? SubtitlePt { get; init; }
     public required string Slug { get; init; }
     public required string Content { get; init; }
     public string? ContentTr { get; init; }

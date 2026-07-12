@@ -14,6 +14,9 @@ public sealed class PostEntity
     public string? TitleTr { get; set; }
     public string? TitleEn { get; set; }
     public string? TitlePt { get; set; }
+    public string? SubtitleTr { get; set; }
+    public string? SubtitleEn { get; set; }
+    public string? SubtitlePt { get; set; }
     public required string Slug { get; set; }
     public required string Content { get; set; }
     public string? ContentTr { get; set; }
