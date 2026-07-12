@@ -8,6 +8,7 @@ public static class ServiceCollectionExtensions
     public static IServiceCollection AddAutoPressServices(this IServiceCollection services)
         => services
             .AddScoped<PostService>()
+            .AddScoped<PageService>()
             .AddScoped<MediaService>()
             .AddScoped<TaxonomyService>()
             .AddScoped(serviceProvider => new WordPressImportService(

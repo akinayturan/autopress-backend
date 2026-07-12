@@ -1,0 +1,50 @@
+using AutoPress.Models.Pages;
+using AutoPress.Services;
+using Microsoft.AspNetCore.Mvc;
+
+namespace AutoPress.Api.Server.Controllers;
+
+[ApiController]
+[Route("api/pages")]
+public sealed class PagesController(PageService pages) : ControllerBase
+{
+    [HttpGet]
+    public Task<List<PageDto>> List(
+        [FromQuery] bool publishedOnly,
+        [FromQuery] bool includeContent,
+        CancellationToken cancellationToken)
+        => pages.ListAsync(publishedOnly, includeContent, cancellationToken);
+
+    [HttpGet("{slug}")]
+    public async Task<ActionResult<PageDto>> Get(string slug, CancellationToken cancellationToken)
+    {
+        var page = await pages.FindBySlugAsync(slug, cancellationToken);
+        return page is null ? NotFound() : Ok(page);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<PageDto>> Create(
+        [FromBody] UpsertPageRequest request,
+        CancellationToken cancellationToken)
+    {
+        var page = await pages.CreateAsync(request, cancellationToken);
+        return CreatedAtAction(nameof(Get), new { slug = page.Slug }, page);
+    }
+
+    [HttpPut("{id:long}")]
+    public async Task<ActionResult<PageDto>> Update(
+        long id,
+        [FromBody] UpsertPageRequest request,
+        CancellationToken cancellationToken)
+    {
+        var page = await pages.UpdateAsync(id, request, cancellationToken);
+        return page is null ? NotFound() : Ok(page);
+    }
+
+    [HttpDelete("{id:long}")]
+    public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken)
+    {
+        var deleted = await pages.DeleteAsync(id, cancellationToken);
+        return deleted ? NoContent() : NotFound();
+    }
+}

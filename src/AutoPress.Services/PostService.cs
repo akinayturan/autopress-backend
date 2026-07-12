@@ -53,10 +53,13 @@ public sealed class PostService(AppDbContext db)
             .ToListAsync(cancellationToken);
     }
 
-    public Task<PostDto?> FindBySlugAsync(string slug, CancellationToken cancellationToken = default)
+    public Task<PostDto?> FindBySlugAsync(
+        string slug,
+        string postType = "post",
+        CancellationToken cancellationToken = default)
         => db.Posts
             .AsNoTracking()
-            .Where(post => post.Slug == NormalizeSlug(slug))
+            .Where(post => post.PostType == postType && post.Slug == NormalizeSlug(slug))
             .ToPostDtos()
             .SingleOrDefaultAsync(cancellationToken);
 

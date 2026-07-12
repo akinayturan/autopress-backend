@@ -22,7 +22,7 @@ public sealed class PostsController(PostService posts) : ControllerBase
     [HttpGet("{slug}")]
     public async Task<ActionResult<PostDto>> Get(string slug, CancellationToken cancellationToken)
     {
-        var post = await posts.FindBySlugAsync(slug, cancellationToken);
+        var post = await posts.FindBySlugAsync(slug, cancellationToken: cancellationToken);
         return post is null ? NotFound() : Ok(post);
     }
 
