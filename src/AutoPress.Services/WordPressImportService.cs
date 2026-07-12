@@ -164,13 +164,10 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         post.ContentTr = contents.Tr;
         post.ContentEn = contents.En;
         post.ContentPt = contents.Pt;
-        post.Excerpt = TrimTo(StripHtml(Rendered(wpPost.Excerpt)), 500);
         post.Status = wpPost.Status == "publish" ? PostStatus.Published : PostStatus.Draft;
         post.PublishedAt = ToUtc(wpPost.DateGmt);
         post.SeoTitle = TrimTo(titles.Tr ?? title, 300);
         post.SeoDescription = TrimTo(StripHtml(Rendered(wpPost.Excerpt)), 500);
-        post.CanonicalUrl = wpPost.Link;
-        post.NoIndex = false;
         post.UpdatedAt = DateTimeOffset.UtcNow;
 
         var mediaImported = await UpsertFeaturedMediaAsync(post, wpPost, cancellationToken);

@@ -232,24 +232,23 @@ returning "Id";
 def upsert_post(database_url, row, article, media_id, category, now):
     publish_at = parse_datetime(row["Yayin_Tarihi"])
     status = "Published" if publish_at <= now else "Scheduled"
-    excerpt = clean(plain_text(article["content_en"] or article["content_tr"]), 500)
     seo_title = clean(article["title_en"] or article["title_tr"], 300)
-    seo_description = clean(excerpt, 500)
+    seo_description = clean(plain_text(article["content_en"] or article["content_tr"]), 500)
     post_id = psql_scalar(database_url, f"""
 insert into posts (
     "PostType", "Title", "TitleTr", "TitleEn", "TitlePt",
     "SubtitleTr", "SubtitleEn", "SubtitlePt",
     "Slug", "Content", "ContentTr", "ContentEn", "ContentPt",
-    "Excerpt", "Status", "PublishedAt", "SeoTitle", "SeoDescription",
-    "CanonicalUrl", "NoIndex", "FeaturedImageId", "CreatedAt", "UpdatedAt"
+    "Status", "PublishedAt", "SeoTitle", "SeoDescription",
+    "FeaturedImageId", "CreatedAt", "UpdatedAt"
 )
 values (
     'post', {sql(article["title"])}, {sql(article["title_tr"])}, {sql(article["title_en"])}, {sql(article["title_pt"])},
     {sql(article["subtitle_tr"])}, {sql(article["subtitle_en"])}, {sql(article["subtitle_pt"])},
     {sql(article["slug"])}, {sql(article["content_en"] or article["content_tr"])},
     {sql(article["content_tr"])}, {sql(article["content_en"])}, {sql(article["content_pt"])},
-    {sql(excerpt)}, {sql(status)}, {sql(publish_at.astimezone(timezone.utc).isoformat())},
-    {sql(seo_title)}, {sql(seo_description)}, null, false, {media_id}, now(), now()
+    {sql(status)}, {sql(publish_at.astimezone(timezone.utc).isoformat())},
+    {sql(seo_title)}, {sql(seo_description)}, {media_id}, now(), now()
 )
 on conflict ("Slug") do update set
     "Title" = excluded."Title",
@@ -263,12 +262,10 @@ on conflict ("Slug") do update set
     "ContentTr" = excluded."ContentTr",
     "ContentEn" = excluded."ContentEn",
     "ContentPt" = excluded."ContentPt",
-    "Excerpt" = excluded."Excerpt",
     "Status" = excluded."Status",
     "PublishedAt" = excluded."PublishedAt",
     "SeoTitle" = excluded."SeoTitle",
     "SeoDescription" = excluded."SeoDescription",
-    "NoIndex" = false,
     "FeaturedImageId" = excluded."FeaturedImageId",
     "UpdatedAt" = now()
 returning "Id";

@@ -23,13 +23,10 @@ public static class PostProjections
             ContentTr = includeContent ? post.ContentTr : null,
             ContentEn = includeContent ? post.ContentEn : null,
             ContentPt = includeContent ? post.ContentPt : null,
-            Excerpt = post.Excerpt,
             Status = post.Status,
             PublishedAt = post.PublishedAt,
             SeoTitle = post.SeoTitle,
             SeoDescription = post.SeoDescription,
-            CanonicalUrl = post.CanonicalUrl,
-            NoIndex = post.NoIndex,
             FeaturedImageId = post.FeaturedImageId,
             FeaturedImage = post.FeaturedImage == null ? null : new()
             {

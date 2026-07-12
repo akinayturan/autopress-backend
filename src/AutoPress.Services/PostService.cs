@@ -23,7 +23,6 @@ public sealed class PostService(AppDbContext db)
         {
             var now = DateTimeOffset.UtcNow;
             query = query.Where(post =>
-                post.NoIndex == false &&
                 (post.Status == PostStatus.Published ||
                  (post.Status == PostStatus.Scheduled && post.PublishedAt <= now)));
         }
@@ -68,7 +67,6 @@ public sealed class PostService(AppDbContext db)
             .Where(post =>
                 post.PostType == postType &&
                 post.Slug == NormalizeSlug(slug) &&
-                post.NoIndex == false &&
                 (post.Status == PostStatus.Published ||
                  (post.Status == PostStatus.Scheduled && post.PublishedAt <= now)))
             .ToPostDtos()
@@ -95,13 +93,10 @@ public sealed class PostService(AppDbContext db)
             ContentTr = request.ContentTr,
             ContentEn = request.ContentEn,
             ContentPt = request.ContentPt,
-            Excerpt = request.Excerpt?.Trim(),
             Status = request.Status,
             PublishedAt = ResolvePublishedAt(request),
             SeoTitle = request.SeoTitle?.Trim(),
             SeoDescription = request.SeoDescription?.Trim(),
-            CanonicalUrl = request.CanonicalUrl?.Trim(),
-            NoIndex = request.NoIndex,
             FeaturedImageId = request.FeaturedImageId
         };
 
@@ -143,13 +138,10 @@ public sealed class PostService(AppDbContext db)
         post.ContentTr = request.ContentTr;
         post.ContentEn = request.ContentEn;
         post.ContentPt = request.ContentPt;
-        post.Excerpt = request.Excerpt?.Trim();
         post.Status = request.Status;
         post.PublishedAt = ResolvePublishedAt(request);
         post.SeoTitle = request.SeoTitle?.Trim();
         post.SeoDescription = request.SeoDescription?.Trim();
-        post.CanonicalUrl = request.CanonicalUrl?.Trim();
-        post.NoIndex = request.NoIndex;
         post.FeaturedImageId = request.FeaturedImageId;
         post.UpdatedAt = DateTimeOffset.UtcNow;
 

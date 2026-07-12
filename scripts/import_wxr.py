@@ -362,16 +362,16 @@ set "FileName" = excluded."FileName",
 
 insert into posts (
   "WordPressId", "PostType", "Title", "TitleTr", "TitleEn", "TitlePt", "SubtitleTr", "SubtitleEn", "SubtitlePt", "Slug",
-  "Content", "ContentTr", "ContentEn", "ContentPt", "Excerpt", "Status", "PublishedAt",
-  "SeoTitle", "SeoDescription", "CanonicalUrl", "NoIndex", "FeaturedImageId", "CreatedAt", "UpdatedAt"
+  "Content", "ContentTr", "ContentEn", "ContentPt", "Status", "PublishedAt",
+  "SeoTitle", "SeoDescription", "FeaturedImageId", "CreatedAt", "UpdatedAt"
 )
 select p.wp_id, left(p.post_type, 32), left(p.title, 1000),
        nullif(left(p.title_tr, 1000), ''), nullif(left(p.title_en, 1000), ''), nullif(left(p.title_pt, 1000), ''),
        nullif(left(p.subtitle_tr, 1000), ''), nullif(left(p.subtitle_en, 1000), ''), nullif(left(p.subtitle_pt, 1000), ''),
        left(p.slug, 300), p.content,
-       nullif(p.content_tr, ''), nullif(p.content_en, ''), nullif(p.content_pt, ''), left(p.excerpt, 500),
-       p.status, p.published_at, left(p.seo_title, 300), left(p.seo_description, 500), left(p.canonical_url, 2000),
-       false, m."Id", p.created_at, p.updated_at
+       nullif(p.content_tr, ''), nullif(p.content_en, ''), nullif(p.content_pt, ''),
+       p.status, p.published_at, left(p.seo_title, 300), left(p.seo_description, 500),
+       m."Id", p.created_at, p.updated_at
 from wxr_posts p
 left join media_files m on m."WordPressId" = p.featured_wp_id
 where p.post_type = 'post'
@@ -389,12 +389,10 @@ set "PostType" = excluded."PostType",
     "ContentTr" = excluded."ContentTr",
     "ContentEn" = excluded."ContentEn",
     "ContentPt" = excluded."ContentPt",
-    "Excerpt" = excluded."Excerpt",
     "Status" = excluded."Status",
     "PublishedAt" = excluded."PublishedAt",
     "SeoTitle" = excluded."SeoTitle",
     "SeoDescription" = excluded."SeoDescription",
-    "CanonicalUrl" = excluded."CanonicalUrl",
     "FeaturedImageId" = excluded."FeaturedImageId",
     "UpdatedAt" = excluded."UpdatedAt";
 

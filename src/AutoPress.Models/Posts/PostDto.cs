@@ -20,13 +20,10 @@ public sealed record PostDto
     public string? ContentTr { get; init; }
     public string? ContentEn { get; init; }
     public string? ContentPt { get; init; }
-    public string? Excerpt { get; init; }
     public PostStatus Status { get; init; }
     public DateTimeOffset? PublishedAt { get; init; }
     public string? SeoTitle { get; init; }
     public string? SeoDescription { get; init; }
-    public string? CanonicalUrl { get; init; }
-    public bool NoIndex { get; init; }
     public long? FeaturedImageId { get; init; }
     public MediaFileDto? FeaturedImage { get; init; }
     public IReadOnlyList<CategoryDto> Categories { get; init; } = [];

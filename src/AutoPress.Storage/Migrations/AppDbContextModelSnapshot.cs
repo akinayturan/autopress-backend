@@ -233,10 +233,6 @@ namespace AutoPress.Storage.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
-                    b.Property<string>("CanonicalUrl")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)");
-
                     b.Property<string>("Content")
                         .IsRequired()
                         .HasColumnType("text");
@@ -253,15 +249,8 @@ namespace AutoPress.Storage.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<string>("Excerpt")
-                        .HasMaxLength(500)
-                        .HasColumnType("character varying(500)");
-
                     b.Property<long?>("FeaturedImageId")
                         .HasColumnType("bigint");
-
-                    b.Property<bool>("NoIndex")
-                        .HasColumnType("boolean");
 
                     b.Property<string>("PostType")
                         .IsRequired()
