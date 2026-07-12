@@ -197,7 +197,7 @@ public sealed class GeminiArticleWriterClient
                     "generationConfig", new Dictionary<string, object>
                 {
                     { "temperature", 0.3 },
-                    { "maxOutputTokens", 4096 }
+                    { "maxOutputTokens", 12000 }
                 }
             }
         };

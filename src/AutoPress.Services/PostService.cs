@@ -21,7 +21,11 @@ public sealed class PostService(AppDbContext db)
 
         if (publishedOnly)
         {
-            query = query.Where(post => post.Status == PostStatus.Published && post.NoIndex == false);
+            var now = DateTimeOffset.UtcNow;
+            query = query.Where(post =>
+                post.NoIndex == false &&
+                (post.Status == PostStatus.Published ||
+                 (post.Status == PostStatus.Scheduled && post.PublishedAt <= now)));
         }
 
         if (!string.IsNullOrWhiteSpace(category))
@@ -57,11 +61,19 @@ public sealed class PostService(AppDbContext db)
         string slug,
         string postType = "post",
         CancellationToken cancellationToken = default)
-        => db.Posts
+    {
+        var now = DateTimeOffset.UtcNow;
+        return db.Posts
             .AsNoTracking()
-            .Where(post => post.PostType == postType && post.Slug == NormalizeSlug(slug))
+            .Where(post =>
+                post.PostType == postType &&
+                post.Slug == NormalizeSlug(slug) &&
+                post.NoIndex == false &&
+                (post.Status == PostStatus.Published ||
+                 (post.Status == PostStatus.Scheduled && post.PublishedAt <= now)))
             .ToPostDtos()
             .SingleOrDefaultAsync(cancellationToken);
+    }
 
     public async Task<PostDto> CreateAsync(
         UpsertPostRequest request,
