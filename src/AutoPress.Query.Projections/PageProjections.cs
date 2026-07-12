@@ -5,7 +5,7 @@ namespace AutoPress.Query.Projections;
 
 public static class PageProjections
 {
-    public static IQueryable<PageDto> ToPageDtos(this IQueryable<PostEntity> query, bool includeContent = true)
+    public static IQueryable<PageDto> ToPageDtos(this IQueryable<PageEntity> query, bool includeContent = true)
         => query.Select(page => new PageDto
         {
             Id = page.Id,

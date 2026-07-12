@@ -374,6 +374,7 @@ select p.wp_id, left(p.post_type, 32), left(p.title, 1000),
        false, m."Id", p.created_at, p.updated_at
 from wxr_posts p
 left join media_files m on m."WordPressId" = p.featured_wp_id
+where p.post_type = 'post'
 on conflict ("WordPressId") do update
 set "PostType" = excluded."PostType",
     "Title" = excluded."Title",
@@ -397,27 +398,62 @@ set "PostType" = excluded."PostType",
     "FeaturedImageId" = excluded."FeaturedImageId",
     "UpdatedAt" = excluded."UpdatedAt";
 
+insert into pages (
+  "WordPressId", "Title", "TitleTr", "TitleEn", "TitlePt", "Slug",
+  "Content", "ContentTr", "ContentEn", "ContentPt", "Excerpt", "Status", "PublishedAt",
+  "SeoTitle", "SeoDescription", "CanonicalUrl", "NoIndex", "FeaturedImageId", "CreatedAt", "UpdatedAt"
+)
+select p.wp_id, left(p.title, 1000),
+       nullif(left(p.title_tr, 1000), ''), nullif(left(p.title_en, 1000), ''), nullif(left(p.title_pt, 1000), ''),
+       left(p.slug, 300), p.content,
+       nullif(p.content_tr, ''), nullif(p.content_en, ''), nullif(p.content_pt, ''), left(p.excerpt, 500),
+       p.status, p.published_at, left(p.seo_title, 300), left(p.seo_description, 500), left(p.canonical_url, 2000),
+       false, m."Id", p.created_at, p.updated_at
+from wxr_posts p
+left join media_files m on m."WordPressId" = p.featured_wp_id
+where p.post_type = 'page'
+on conflict ("WordPressId") do update
+set "Title" = excluded."Title",
+    "TitleTr" = excluded."TitleTr",
+    "TitleEn" = excluded."TitleEn",
+    "TitlePt" = excluded."TitlePt",
+    "Slug" = excluded."Slug",
+    "Content" = excluded."Content",
+    "ContentTr" = excluded."ContentTr",
+    "ContentEn" = excluded."ContentEn",
+    "ContentPt" = excluded."ContentPt",
+    "Excerpt" = excluded."Excerpt",
+    "Status" = excluded."Status",
+    "PublishedAt" = excluded."PublishedAt",
+    "SeoTitle" = excluded."SeoTitle",
+    "SeoDescription" = excluded."SeoDescription",
+    "CanonicalUrl" = excluded."CanonicalUrl",
+    "FeaturedImageId" = excluded."FeaturedImageId",
+    "UpdatedAt" = excluded."UpdatedAt";
+
 delete from post_categories pc
 using posts p
 join wxr_posts wp on wp.wp_id = p."WordPressId"
-where pc."PostId" = p."Id";
+where pc."PostId" = p."Id" and wp.post_type = 'post';
 
 insert into post_categories ("PostId", "CategoryId")
 select distinct p."Id", c."Id"
 from wxr_post_categories x
 join posts p on p."WordPressId" = x.post_wp_id
+join wxr_posts wp on wp.wp_id = x.post_wp_id and wp.post_type = 'post'
 join categories c on c."Slug" = x.slug
 on conflict do nothing;
 
 delete from post_tags pt
 using posts p
 join wxr_posts wp on wp.wp_id = p."WordPressId"
-where pt."PostId" = p."Id";
+where pt."PostId" = p."Id" and wp.post_type = 'post';
 
 insert into post_tags ("PostId", "TagId")
 select distinct p."Id", t."Id"
 from wxr_post_tags x
 join posts p on p."WordPressId" = x.post_wp_id
+join wxr_posts wp on wp.wp_id = x.post_wp_id and wp.post_type = 'post'
 join tags t on t."Slug" = x.slug
 on conflict do nothing;
 

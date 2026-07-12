@@ -14,9 +14,7 @@ public sealed class PageService(AppDbContext db)
         bool includeContent = false,
         CancellationToken cancellationToken = default)
     {
-        var query = db.Posts
-            .AsNoTracking()
-            .Where(page => page.PostType == "page");
+        var query = db.Pages.AsNoTracking();
 
         if (publishedOnly)
         {
@@ -30,9 +28,9 @@ public sealed class PageService(AppDbContext db)
     }
 
     public Task<PageDto?> FindBySlugAsync(string slug, CancellationToken cancellationToken = default)
-        => db.Posts
+        => db.Pages
             .AsNoTracking()
-            .Where(page => page.PostType == "page" && page.Slug == NormalizeSlug(slug))
+            .Where(page => page.Slug == NormalizeSlug(slug))
             .ToPageDtos()
             .SingleOrDefaultAsync(cancellationToken);
 
@@ -40,10 +38,9 @@ public sealed class PageService(AppDbContext db)
         UpsertPageRequest request,
         CancellationToken cancellationToken = default)
     {
-        var page = new PostEntity
+        var page = new PageEntity
         {
             CreatedAt = DateTimeOffset.UtcNow,
-            PostType = "page",
             Title = request.Title.Trim(),
             TitleTr = request.TitleTr?.Trim(),
             TitleEn = request.TitleEn?.Trim(),
@@ -63,10 +60,10 @@ public sealed class PageService(AppDbContext db)
             FeaturedImageId = request.FeaturedImageId
         };
 
-        db.Posts.Add(page);
+        db.Pages.Add(page);
         await db.SaveChangesAsync(cancellationToken);
 
-        return await db.Posts.AsNoTracking()
+        return await db.Pages.AsNoTracking()
             .Where(x => x.Id == page.Id)
             .ToPageDtos()
             .SingleAsync(cancellationToken);
@@ -77,9 +74,7 @@ public sealed class PageService(AppDbContext db)
         UpsertPageRequest request,
         CancellationToken cancellationToken = default)
     {
-        var page = await db.Posts.SingleOrDefaultAsync(
-            x => x.Id == id && x.PostType == "page",
-            cancellationToken);
+        var page = await db.Pages.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
 
         if (page is null)
         {
@@ -107,15 +102,15 @@ public sealed class PageService(AppDbContext db)
 
         await db.SaveChangesAsync(cancellationToken);
 
-        return await db.Posts.AsNoTracking()
+        return await db.Pages.AsNoTracking()
             .Where(x => x.Id == page.Id)
             .ToPageDtos()
             .SingleAsync(cancellationToken);
     }
 
     public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default)
-        => await db.Posts
-            .Where(page => page.Id == id && page.PostType == "page")
+        => await db.Pages
+            .Where(page => page.Id == id)
             .ExecuteDeleteAsync(cancellationToken) > 0;
 
     private static DateTimeOffset? ResolvePublishedAt(UpsertPageRequest request)
