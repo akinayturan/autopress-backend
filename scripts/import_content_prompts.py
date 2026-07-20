@@ -12,6 +12,13 @@ from urllib.parse import urlparse
 
 PROMPT_RE = re.compile(r"files/(\d{4}-\d{2}-\d{2})/prompt-(\d+)\.txt$")
 LOCAL_TZ = timezone(timedelta(hours=3))
+DEFAULT_PROMPT_TIMES = {
+    1: "09:05:00",
+    2: "11:20:00",
+    3: "13:55:00",
+    4: "16:48:00",
+    5: "19:35:00",
+}
 
 
 def clean(value, limit=None):
@@ -51,6 +58,32 @@ def parse_scheduled_at(value):
     return value
 
 
+def parse_prompt_time(value):
+    value = clean(value)
+    if not value:
+        return ""
+    for fmt in ("%H:%M:%S", "%H:%M"):
+        try:
+            return datetime.strptime(value, fmt).time().isoformat()
+        except ValueError:
+            pass
+    return value
+
+
+def prompt_time_from_scheduled_at(value):
+    value = clean(value)
+    if not value:
+        return ""
+    try:
+        return datetime.fromisoformat(value).timetz().replace(tzinfo=None).isoformat()
+    except ValueError:
+        return ""
+
+
+def default_prompt_time(prompt_order):
+    return DEFAULT_PROMPT_TIMES.get(int(prompt_order or 0), "")
+
+
 def row_key(row):
     parsed = parse_prompt_file(row.get("Prompt_File"))
     if parsed is None:
@@ -88,6 +121,7 @@ def collect_prompt_records(files_root, workspace_root):
         )
         records[(prompt_date, prompt_order)] = {
             "prompt_date": prompt_date,
+            "prompt_time": "",
             "prompt_order": prompt_order,
             "category_name": "",
             "topic_title": "",
@@ -116,6 +150,7 @@ def overlay_publish_rows(records, rows, workspace_root, include_social=False):
             key,
             {
                 "prompt_date": prompt_date,
+                "prompt_time": "",
                 "prompt_order": prompt_order,
                 "category_name": "",
                 "topic_title": "",
@@ -135,6 +170,7 @@ def overlay_publish_rows(records, rows, workspace_root, include_social=False):
         record["category_name"] = clean(row.get("Kategori")) or record["category_name"]
         record["topic_title"] = clean(row.get("Konu_Basligi"), 1000) or record["topic_title"]
         record["scheduled_at"] = parse_scheduled_at(row.get("Yayin_Tarihi")) or record["scheduled_at"]
+        record["prompt_time"] = prompt_time_from_scheduled_at(record["scheduled_at"]) or record["prompt_time"]
         record["article_file_path"] = clean(row.get("Article_File")) or record["article_file_path"]
         record["image_file_path"] = clean(row.get("Image_File")) or record["image_file_path"]
         record["wp_post_id"] = clean(row.get("Wp_Post_Id")) or record["wp_post_id"]
@@ -155,6 +191,45 @@ def overlay_publish_rows(records, rows, workspace_root, include_social=False):
             social["external_url"] = clean(row.get("Pinterest_Pin_Url"), 2000) or social.get("external_url", "")
             social["social_link"] = clean(row.get("Social_Link"), 2000) or social.get("social_link", "")
             social["publish_result"] = clean(row.get("Publish_Result"), 1000) or social.get("publish_result", "")
+
+
+def overlay_special_rows(records, rows):
+    date_counters = {}
+    for row in rows:
+        prompt_date = clean(row.get("Tarih"))
+        if not prompt_date:
+            continue
+
+        prompt_order = date_counters.get(prompt_date, 0) + 1
+        date_counters[prompt_date] = prompt_order
+        key = (prompt_date, prompt_order)
+        record = records.setdefault(
+            key,
+            {
+                "prompt_date": prompt_date,
+                "prompt_time": "",
+                "prompt_order": prompt_order,
+                "category_name": "",
+                "topic_title": "",
+                "template_file_path": "files/other/prompt.txt",
+                "article_file_path": "",
+                "image_file_path": "",
+                "scheduled_at": "",
+                "status": "Planned",
+                "wp_post_id": "",
+                "post_url": "",
+                "slug": "",
+                "publish_result": "",
+                "social": {},
+            },
+        )
+
+        publish_time = clean(row.get("publish_time"))
+        record["category_name"] = clean(row.get("Kategori")) or record["category_name"]
+        record["topic_title"] = clean(row.get("Konu_Basligi"), 1000) or record["topic_title"]
+        if publish_time:
+            record["prompt_time"] = parse_prompt_time(publish_time) or record["prompt_time"]
+            record["scheduled_at"] = parse_scheduled_at(f"{prompt_date} {publish_time}:00") or record["scheduled_at"]
 
 
 def overlay_daily_pinterest(records, files_root):
@@ -213,6 +288,7 @@ def import_records(database_url, input_rows, post_rows, social_rows):
             input_rows,
             [
                 "prompt_date",
+                "prompt_time",
                 "prompt_order",
                 "category_name",
                 "topic_title",
@@ -251,6 +327,7 @@ def import_records(database_url, input_rows, post_rows, social_rows):
         sql = f"""
 create temp table import_prompt_inputs (
     prompt_date date,
+    prompt_time time,
     prompt_order integer,
     category_name text,
     topic_title text,
@@ -290,7 +367,9 @@ create temp table import_social_publications (
 
 insert into prompt_inputs (
     "PromptDate",
+    "PromptTime",
     "PromptOrder",
+    "PromptId",
     "CategoryId",
     "TopicTitle",
     "TemplateFilePath",
@@ -303,7 +382,9 @@ insert into prompt_inputs (
 )
 select
     i.prompt_date,
+    i.prompt_time,
     i.prompt_order,
+    p."Id",
     c."Id",
     nullif(i.topic_title, ''),
     i.template_file_path,
@@ -322,11 +403,14 @@ left join lateral (
     order by "Id"
     limit 1
 ) c on true
+left join prompts p on p."Key" = 'article-default'
 where i.prompt_date is not null and i.prompt_order is not null
 on conflict ("PromptDate", "PromptOrder") do update set
     "PromptDate" = excluded."PromptDate",
+    "PromptTime" = coalesce(excluded."PromptTime", prompt_inputs."PromptTime"),
     "PromptOrder" = excluded."PromptOrder",
-    "CategoryId" = excluded."CategoryId",
+    "PromptId" = coalesce(excluded."PromptId", prompt_inputs."PromptId"),
+    "CategoryId" = coalesce(excluded."CategoryId", prompt_inputs."CategoryId"),
     "TopicTitle" = coalesce(excluded."TopicTitle", prompt_inputs."TopicTitle"),
     "TemplateFilePath" = excluded."TemplateFilePath",
     "ArticleFilePath" = coalesce(excluded."ArticleFilePath", prompt_inputs."ArticleFilePath"),
@@ -443,6 +527,7 @@ def main():
     records = collect_prompt_records(files_root, workspace_root)
 
     other = files_root / "other"
+    overlay_special_rows(records, read_csv(other / "promt_special.csv"))
     overlay_publish_rows(records, read_csv(other / "prompts_publish_list.csv"), workspace_root)
     overlay_publish_rows(records, read_csv(other / "prompts_publish_wp.csv"), workspace_root)
     overlay_publish_rows(records, read_csv(other / "prompts_publish_social.csv"), workspace_root, include_social=True)
@@ -457,6 +542,7 @@ def main():
         input_rows.append(
             {
                 "prompt_date": record["prompt_date"],
+                "prompt_time": record["prompt_time"] or prompt_time_from_scheduled_at(record["scheduled_at"]) or default_prompt_time(record["prompt_order"]),
                 "prompt_order": record["prompt_order"],
                 "category_name": record["category_name"],
                 "topic_title": record["topic_title"],

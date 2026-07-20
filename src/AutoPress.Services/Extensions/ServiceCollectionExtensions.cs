@@ -9,6 +9,8 @@ public static class ServiceCollectionExtensions
         => services
             .AddScoped<PostService>()
             .AddScoped<PageService>()
+            .AddScoped<PromptService>()
+            .AddScoped<LanguageService>()
             .AddScoped<MediaService>()
             .AddScoped<TaxonomyService>()
             .AddScoped(serviceProvider => new WordPressImportService(

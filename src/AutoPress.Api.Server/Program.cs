@@ -1,6 +1,10 @@
+using AutoPress.Api.Server.Services;
+using AutoPress.Models.Users;
 using AutoPress.Services.Extensions;
 using AutoPress.Storage;
+using AutoPress.Storage.Entities;
 using AutoPress.Storage.Extensions;
+using JustAuthenticator.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 
@@ -11,6 +15,22 @@ builder.Services.AddControllers();
 builder.Services.AddHealthChecks();
 builder.Services.AddAutoPressStorage(builder.Configuration);
 builder.Services.AddAutoPressServices();
+builder.Services
+    .AddAuthorization()
+    .AddJustAuthenticator(auth => auth
+        .UseSymmetricKey(builder.Configuration["Jwt:Key"] ?? "autopress-development-jwt-signing-key")
+        .UseHandler<AuthenticatorService, AuthClient, UserEntity>()
+        .SetIssuer("AutoPress")
+        .SetAudience("AutoPress Users")
+        .SetExpiration(TimeSpan.FromHours(1))
+        .UseAuthorizationOptions(options =>
+        {
+            options.AddPolicy("Admins", policy => policy
+                .AddAuthenticationSchemes("Bearer")
+                .RequireRole("Admin")
+                .RequireAuthenticatedUser());
+        })
+        .Build());
 
 builder.Services.AddCors(options =>
 {
@@ -31,6 +51,8 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 
 var fileStorage = app.Services.GetRequiredService<IFileStorage>();
 app.UseStaticFiles(new StaticFileOptions
@@ -47,6 +69,7 @@ if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
 }
 
 app.MapHealthChecks("/healthz");
+app.MapJustAuthenticator("/api/token");
 app.MapControllers();
 
 app.Run();

@@ -102,16 +102,16 @@ def split_title(value):
     parts = [part.strip() for part in (value or "").split("|")]
     parts = [part for part in parts if part]
     return {
-        "title_tr": clean(parts[0], 1000) if len(parts) > 0 else "",
-        "title_en": clean(parts[1], 1000) if len(parts) > 1 else "",
-        "title_pt": clean(parts[2], 1000) if len(parts) > 2 else "",
+        "title_tr": title_case(parts[0], "tr") if len(parts) > 0 else "",
+        "title_en": title_case(parts[1], "en") if len(parts) > 1 else "",
+        "title_pt": title_case(parts[2], "pt") if len(parts) > 2 else "",
     }
 
 
 def split_content(value):
     content = value or ""
     marker_re = re.compile(
-        r"(?:<p>\s*)?(🇹🇷\s*Türkçe\s*\||🇬🇧\s*English\s*\||🇧🇷\s*Português\s*\(Brasil\)\s*\|)(?:\s*</p>)?",
+        r"(?:<p>\s*)?(🇹🇷\s*Türkçe\s*\||🇬🇧\s*English\s*\||🇵🇹\s*Português\s*\(Brasil\)\s*\|)(?:\s*</p>)?",
         re.IGNORECASE,
     )
     matches = list(marker_re.finditer(content))
@@ -129,7 +129,7 @@ def split_content(value):
     marker_to_key = {
         "🇹🇷": "content_tr",
         "🇬🇧": "content_en",
-        "🇧🇷": "content_pt",
+        "🇵🇹": "content_pt",
     }
 
     for index, match in enumerate(matches):

@@ -1,4 +1,5 @@
 using AutoPress.Models.Posts;
+using AutoPress.Api.Server.Utils;
 using AutoPress.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,7 +10,7 @@ namespace AutoPress.Api.Server.Controllers;
 public sealed class PostsController(PostService posts) : ControllerBase
 {
     [HttpGet]
-    public Task<List<PostDto>> List(
+    public async Task<Pagination<PostDto>> List(
         [FromQuery] string? category,
         [FromQuery] string? tag,
         [FromQuery] bool publishedOnly,
@@ -17,7 +18,10 @@ public sealed class PostsController(PostService posts) : ControllerBase
         [FromQuery] bool includeContent,
         [FromQuery] int? take,
         CancellationToken cancellationToken)
-        => posts.ListAsync(category, tag, publishedOnly, postType, includeContent, take, cancellationToken);
+    {
+        var data = await posts.ListAsync(category, tag, publishedOnly, postType, includeContent, take, cancellationToken);
+        return this.Paginate(data);
+    }
 
     [HttpGet("{slug}")]
     public async Task<ActionResult<PostDto>> Get(string slug, CancellationToken cancellationToken)

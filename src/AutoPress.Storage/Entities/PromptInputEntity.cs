@@ -8,7 +8,10 @@ public sealed class PromptInputEntity
     public long Id { get; set; }
 
     public DateOnly PromptDate { get; set; }
+    public TimeOnly? PromptTime { get; set; }
     public int PromptOrder { get; set; }
+    public long? PromptId { get; set; }
+    public PromptEntity? Prompt { get; set; }
     public long? CategoryId { get; set; }
     public CategoryEntity? Category { get; set; }
     public string? TopicTitle { get; set; }

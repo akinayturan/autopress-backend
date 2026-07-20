@@ -280,9 +280,9 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
             .Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 
         return new LanguageParts(
-            parts.ElementAtOrDefault(0),
-            parts.ElementAtOrDefault(1),
-            parts.ElementAtOrDefault(2));
+            ToTitleCase(parts.ElementAtOrDefault(0) ?? string.Empty, "tr"),
+            ToTitleCase(parts.ElementAtOrDefault(1) ?? string.Empty, "en"),
+            ToTitleCase(parts.ElementAtOrDefault(2) ?? string.Empty, "pt"));
     }
 
     private static LanguageParts SplitContent(string content)
@@ -316,7 +316,7 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
             {
                 (subtitleEn, en) = ExtractSubtitle(section, "en");
             }
-            else if (marker.StartsWith("🇧🇷", StringComparison.Ordinal))
+            else if (marker.StartsWith("🇵🇹", StringComparison.Ordinal))
             {
                 (subtitlePt, pt) = ExtractSubtitle(section, "pt");
             }
@@ -399,7 +399,7 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
     [GeneratedRegex("\\s+")]
     private static partial Regex WhitespaceRegex();
 
-    [GeneratedRegex(@"(?:<p>\s*)?(🇹🇷\s*Türkçe\s*\||🇬🇧\s*English\s*\||🇧🇷\s*Português\s*\(Brasil\)\s*\|)(?:\s*</p>)?", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?:<p>\s*)?(🇹🇷\s*Türkçe\s*\||🇬🇧\s*English\s*\||🇵🇹\s*Português\s*\(Brasil\)\s*\|)(?:\s*</p>)?", RegexOptions.IgnoreCase)]
     private static partial Regex ContentLanguageRegex();
 
     private sealed record LanguageParts(

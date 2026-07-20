@@ -1,0 +1,33 @@
+name: "Deploy"
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: robinsoft
+    steps:
+      - name: Checkout the project
+        uses: https://gitea.com/actions/checkout@v6
+      - name: Extract Version from Tag
+        run: |
+          REF="${{ github.ref }}"
+          VERSION="${REF#refs/tags/v}"
+          echo "VERSION=$VERSION"
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+      - name: Build project
+        run: >
+          dotnet publish src/AutoPress.Api.Server/AutoPress.Api.Server.csproj \
+            /p:UseSharedCompilation=false \
+            -c Release \
+            --self-contained \
+            -r linux-x64 \
+            -o ./build \
+            -p:Version=${{ env.VERSION }} \
+            -p:PackageVersion=${{ env.VERSION }}
+      - name: Deploy project
+        run: tar -cf - -C ./build . | ssh autopress@y.robinsoft.org 'deploy-app backend ${{ env.VERSION }} backend appsettings.json .env uploads'
+      - name: Create release
+        uses: https://gitea.com/actions/gitea-release-action@v1

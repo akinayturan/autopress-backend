@@ -3,6 +3,7 @@ using AutoPress.Query.Projections;
 using AutoPress.Storage;
 using AutoPress.Storage.Entities;
 using Microsoft.EntityFrameworkCore;
+using System.Text.RegularExpressions;
 
 namespace AutoPress.Services;
 
@@ -82,12 +83,12 @@ public sealed class PostService(AppDbContext db)
             CreatedAt = DateTimeOffset.UtcNow,
             PostType = string.IsNullOrWhiteSpace(request.PostType) ? "post" : request.PostType.Trim(),
             Title = request.Title.Trim(),
-            TitleTr = request.TitleTr?.Trim(),
-            TitleEn = request.TitleEn?.Trim(),
-            TitlePt = request.TitlePt?.Trim(),
-            SubtitleTr = request.SubtitleTr?.Trim(),
-            SubtitleEn = request.SubtitleEn?.Trim(),
-            SubtitlePt = request.SubtitlePt?.Trim(),
+            TitleTr = ToTitleCase(request.TitleTr, "tr"),
+            TitleEn = ToTitleCase(request.TitleEn, "en"),
+            TitlePt = ToTitleCase(request.TitlePt, "pt"),
+            SubtitleTr = ToTitleCase(request.SubtitleTr, "tr"),
+            SubtitleEn = ToTitleCase(request.SubtitleEn, "en"),
+            SubtitlePt = ToTitleCase(request.SubtitlePt, "pt"),
             Slug = NormalizeSlug(request.Slug),
             Content = request.Content,
             ContentTr = request.ContentTr,
@@ -126,12 +127,12 @@ public sealed class PostService(AppDbContext db)
         }
 
         post.Title = request.Title.Trim();
-        post.TitleTr = request.TitleTr?.Trim();
-        post.TitleEn = request.TitleEn?.Trim();
-        post.TitlePt = request.TitlePt?.Trim();
-        post.SubtitleTr = request.SubtitleTr?.Trim();
-        post.SubtitleEn = request.SubtitleEn?.Trim();
-        post.SubtitlePt = request.SubtitlePt?.Trim();
+        post.TitleTr = ToTitleCase(request.TitleTr, "tr");
+        post.TitleEn = ToTitleCase(request.TitleEn, "en");
+        post.TitlePt = ToTitleCase(request.TitlePt, "pt");
+        post.SubtitleTr = ToTitleCase(request.SubtitleTr, "tr");
+        post.SubtitleEn = ToTitleCase(request.SubtitleEn, "en");
+        post.SubtitlePt = ToTitleCase(request.SubtitlePt, "pt");
         post.PostType = string.IsNullOrWhiteSpace(request.PostType) ? "post" : request.PostType.Trim();
         post.Slug = NormalizeSlug(request.Slug);
         post.Content = request.Content;
@@ -165,6 +166,96 @@ public sealed class PostService(AppDbContext db)
                 throw new ArgumentException("PublishedAt is required for scheduled posts."),
             _ => request.PublishedAt
         };
+
+    private static string? ToTitleCase(string? value, string locale)
+    {
+        var normalized = StripHtml(value);
+        if (string.IsNullOrWhiteSpace(normalized))
+        {
+            return null;
+        }
+
+        HashSet<string> smallWords = locale switch
+        {
+            "en" => ["a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "nor", "of", "on", "or", "the", "to", "with"],
+            "pt" => ["a", "as", "e", "em", "o", "os", "um", "uma", "de", "da", "das", "do", "dos", "na", "nas", "no", "nos", "por", "que"],
+            _ => []
+        };
+        var tokens = Regex.Split(normalized, "(\\s+)", RegexOptions.None, TimeSpan.FromMilliseconds(100));
+        var wordCount = tokens.Count(token => !string.IsNullOrWhiteSpace(token));
+        var wordIndex = 0;
+        var forceCap = true;
+        var result = new List<string>();
+
+        foreach (var token in tokens)
+        {
+            if (string.IsNullOrWhiteSpace(token))
+            {
+                result.Add(token);
+                continue;
+            }
+
+            var segments = token.Split('-');
+            for (var segmentIndex = 0; segmentIndex < segments.Length; segmentIndex++)
+            {
+                var segment = segments[segmentIndex];
+                var bare = Regex.Replace(segment, @"^[^\wÀ-ÿÇçĞğİıÖöŞşÜü]+|[^\wÀ-ÿÇçĞğİıÖöŞşÜü]+$", string.Empty, RegexOptions.None, TimeSpan.FromMilliseconds(100));
+                if (string.IsNullOrWhiteSpace(bare))
+                {
+                    continue;
+                }
+
+                var lowerBare = locale == "tr"
+                    ? bare.Replace('I', 'ı').Replace('İ', 'i').ToLowerInvariant()
+                    : bare.ToLowerInvariant();
+                var shouldSmall = locale is "en" or "pt"
+                    && smallWords.Contains(lowerBare)
+                    && !forceCap
+                    && wordIndex < wordCount - 1
+                    && segmentIndex == 0;
+                var converted = shouldSmall ? lowerBare : CapitalizeWord(lowerBare, locale);
+                segments[segmentIndex] = segment.Replace(bare, converted, StringComparison.Ordinal);
+            }
+
+            var convertedToken = string.Join('-', segments);
+            result.Add(convertedToken);
+            forceCap = convertedToken.EndsWith(':');
+            wordIndex++;
+        }
+
+        var output = string.Join(string.Empty, result).Trim();
+        return output.Length <= 1_000 ? output : output[..1_000].Trim();
+    }
+
+    private static string StripHtml(string? html)
+        => Regex.Replace(
+            Regex.Replace(html ?? string.Empty, "<.*?>", " ", RegexOptions.None, TimeSpan.FromMilliseconds(100)),
+            "\\s+",
+            " ",
+            RegexOptions.None,
+            TimeSpan.FromMilliseconds(100)).Trim();
+
+    private static string CapitalizeWord(string word, string locale)
+    {
+        if (string.IsNullOrWhiteSpace(word))
+        {
+            return word;
+        }
+
+        if (locale == "tr")
+        {
+            var first = word[0] switch
+            {
+                'i' => 'İ',
+                'ı' => 'I',
+                _ => char.ToUpperInvariant(word[0])
+            };
+
+            return first + word[1..];
+        }
+
+        return char.ToUpperInvariant(word[0]) + word[1..];
+    }
 
     private static string NormalizeSlug(string slug)
     {

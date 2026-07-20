@@ -341,6 +341,49 @@ namespace AutoPress.Storage.Migrations
                     b.ToTable("post_tags", (string)null);
                 });
 
+            modelBuilder.Entity("AutoPress.Storage.Entities.PromptEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Key")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Key")
+                        .IsUnique();
+
+                    b.ToTable("prompts", (string)null);
+                });
+
             modelBuilder.Entity("AutoPress.Storage.Entities.PromptInputEntity", b =>
                 {
                     b.Property<long>("Id")
@@ -369,8 +412,14 @@ namespace AutoPress.Storage.Migrations
                     b.Property<DateOnly>("PromptDate")
                         .HasColumnType("date");
 
+                    b.Property<long?>("PromptId")
+                        .HasColumnType("bigint");
+
                     b.Property<int>("PromptOrder")
                         .HasColumnType("integer");
+
+                    b.Property<TimeOnly?>("PromptTime")
+                        .HasColumnType("time without time zone");
 
                     b.Property<DateTimeOffset?>("ScheduledAt")
                         .HasColumnType("timestamp with time zone");
@@ -397,6 +446,8 @@ namespace AutoPress.Storage.Migrations
                     b.HasIndex("CategoryId");
 
                     b.HasIndex("MediaFileId");
+
+                    b.HasIndex("PromptId");
 
                     b.HasIndex("PromptDate", "PromptOrder")
                         .IsUnique();
@@ -558,6 +609,83 @@ namespace AutoPress.Storage.Migrations
                     b.ToTable("tags", (string)null);
                 });
 
+            modelBuilder.Entity("AutoPress.Storage.Entities.TokenEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ClientId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Password")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<bool>("ShouldDispose")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("tokens", (string)null);
+                });
+
+            modelBuilder.Entity("AutoPress.Storage.Entities.UserEntity", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("FirstName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("LastName")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Password")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset?>("PasswordSetAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.ToTable("users", (string)null);
+                });
+
             modelBuilder.Entity("AutoPress.Storage.Entities.CategoryEntity", b =>
                 {
                     b.HasOne("AutoPress.Storage.Entities.CategoryEntity", "Parent")
@@ -638,9 +766,16 @@ namespace AutoPress.Storage.Migrations
                         .HasForeignKey("MediaFileId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("AutoPress.Storage.Entities.PromptEntity", "Prompt")
+                        .WithMany("PromptInputs")
+                        .HasForeignKey("PromptId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Category");
 
                     b.Navigation("MediaFile");
+
+                    b.Navigation("Prompt");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.PromptPostEntity", b =>
@@ -672,6 +807,17 @@ namespace AutoPress.Storage.Migrations
                     b.Navigation("PromptInput");
                 });
 
+            modelBuilder.Entity("AutoPress.Storage.Entities.TokenEntity", b =>
+                {
+                    b.HasOne("AutoPress.Storage.Entities.UserEntity", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("AutoPress.Storage.Entities.CategoryEntity", b =>
                 {
                     b.Navigation("Posts");
@@ -682,6 +828,11 @@ namespace AutoPress.Storage.Migrations
                     b.Navigation("Categories");
 
                     b.Navigation("Tags");
+                });
+
+            modelBuilder.Entity("AutoPress.Storage.Entities.PromptEntity", b =>
+                {
+                    b.Navigation("PromptInputs");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.PromptInputEntity", b =>

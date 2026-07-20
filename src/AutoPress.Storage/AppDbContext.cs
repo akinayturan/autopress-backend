@@ -10,6 +10,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<MediaFileEntity> MediaFiles => Set<MediaFileEntity>();
     public DbSet<CategoryEntity> Categories => Set<CategoryEntity>();
     public DbSet<TagEntity> Tags => Set<TagEntity>();
+    public DbSet<UserEntity> Users => Set<UserEntity>();
+    public DbSet<TokenEntity> Tokens => Set<TokenEntity>();
+    public DbSet<PromptEntity> Prompts => Set<PromptEntity>();
     public DbSet<PromptInputEntity> PromptInputs => Set<PromptInputEntity>();
     public DbSet<PromptPostEntity> PromptPosts => Set<PromptPostEntity>();
     public DbSet<SocialPublicationEntity> SocialPublications => Set<SocialPublicationEntity>();
@@ -124,6 +127,37 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<UserEntity>(user =>
+        {
+            user.ToTable("users");
+            user.HasIndex(x => x.Email).IsUnique();
+            user.Property(x => x.FirstName).HasMaxLength(255);
+            user.Property(x => x.LastName).HasMaxLength(255);
+            user.Property(x => x.Email).HasMaxLength(255);
+            user.Property(x => x.Password).HasMaxLength(255);
+            user.Property(x => x.Type).HasConversion<int>();
+        });
+
+        modelBuilder.Entity<TokenEntity>(token =>
+        {
+            token.ToTable("tokens");
+            token.Property(x => x.Password).HasMaxLength(255);
+            token.Property(x => x.ClientId).HasMaxLength(255);
+            token.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PromptEntity>(prompt =>
+        {
+            prompt.ToTable("prompts");
+            prompt.HasIndex(x => x.Key).IsUnique();
+            prompt.Property(x => x.Name).HasMaxLength(255);
+            prompt.Property(x => x.Key).HasMaxLength(255);
+            prompt.Property(x => x.Description).HasMaxLength(1_000);
+        });
+
         modelBuilder.Entity<PromptInputEntity>(promptInput =>
         {
             promptInput.ToTable("prompt_inputs");
@@ -140,6 +174,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             promptInput.HasOne(x => x.MediaFile)
                 .WithMany()
                 .HasForeignKey(x => x.MediaFileId)
+                .OnDelete(DeleteBehavior.SetNull);
+            promptInput.HasOne(x => x.Prompt)
+                .WithMany(x => x.PromptInputs)
+                .HasForeignKey(x => x.PromptId)
                 .OnDelete(DeleteBehavior.SetNull);
         });
 

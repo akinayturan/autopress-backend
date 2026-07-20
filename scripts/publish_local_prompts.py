@@ -12,6 +12,8 @@ from urllib.parse import urlparse
 
 
 LOCAL_TZ = timezone(timedelta(hours=3))
+EN_SMALL_WORDS = {"a", "an", "and", "as", "at", "but", "by", "for", "from", "in", "into", "nor", "of", "on", "or", "the", "to", "with"}
+PT_SMALL_WORDS = {"a", "as", "e", "em", "o", "os", "um", "uma", "de", "da", "das", "do", "dos", "na", "nas", "no", "nos", "por", "que"}
 
 
 def clean(value, limit=None):
@@ -19,6 +21,56 @@ def clean(value, limit=None):
     if limit is not None and len(value) > limit:
         return value[:limit].rstrip()
     return value
+
+
+def capitalize_word(word, locale):
+    if not word:
+        return word
+    if locale == "tr":
+        lowered = word.replace("I", "ı").replace("İ", "i").lower()
+        first = lowered[0].replace("i", "İ").replace("ı", "I").upper()
+        return first + lowered[1:]
+    lowered = word.lower()
+    return lowered[:1].upper() + lowered[1:]
+
+
+def strip_html(value):
+    value = re.sub(r"<.*?>", " ", value or "")
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def title_case(value, locale):
+    small_words = EN_SMALL_WORDS if locale == "en" else PT_SMALL_WORDS if locale == "pt" else set()
+    tokens = re.split(r"(\s+)", strip_html(value))
+    result = []
+    force_cap = True
+    word_index = 0
+    word_count = len([token for token in tokens if token.strip()])
+
+    for token in tokens:
+        if not token.strip():
+            result.append(token)
+            continue
+        segments = token.split("-")
+        converted_segments = []
+        for segment_index, segment in enumerate(segments):
+            bare = re.sub(r"^[^\wÀ-ÿÇçĞğİıÖöŞşÜü]+|[^\wÀ-ÿÇçĞğİıÖöŞşÜü]+$", "", segment)
+            lower_bare = bare.lower()
+            should_small = (
+                locale in {"en", "pt"}
+                and lower_bare in small_words
+                and not force_cap
+                and word_index < word_count - 1
+                and segment_index == 0
+            )
+            converted = lower_bare if should_small else capitalize_word(bare, locale)
+            converted_segments.append(segment.replace(bare, converted, 1) if bare else segment)
+        converted_token = "-".join(converted_segments)
+        result.append(converted_token)
+        force_cap = converted_token.endswith(":")
+        word_index += 1
+
+    return clean("".join(result), 1000)
 
 
 def sql(value):
@@ -86,7 +138,7 @@ def parse_article(path):
     markers = [
         ("en", "🇬🇧 English"),
         ("tr", "🇹🇷 Türkçe"),
-        ("pt", "🇧🇷 Português (Brasil)"),
+        ("pt", "🇵🇹 Português (Brasil)"),
     ]
 
     for index, (key, marker) in enumerate(markers):
@@ -96,7 +148,7 @@ def parse_article(path):
             subtitles[key] = ""
             continue
         heading = lines[start].strip()
-        subtitles[key] = clean(heading.split("|", 1)[1] if "|" in heading else "", 1000)
+        subtitles[key] = title_case(heading.split("|", 1)[1] if "|" in heading else "", key)
         next_starts = [
             i for next_key, next_marker in markers[index + 1:]
             for i, line in enumerate(lines)
@@ -112,9 +164,9 @@ def parse_article(path):
 
     return {
         "title": h1,
-        "title_tr": titles[0],
-        "title_en": titles[1],
-        "title_pt": titles[2],
+        "title_tr": title_case(titles[0], "tr"),
+        "title_en": title_case(titles[1], "en"),
+        "title_pt": title_case(titles[2], "pt"),
         "subtitle_en": subtitles["en"],
         "subtitle_tr": subtitles["tr"],
         "subtitle_pt": subtitles["pt"],
@@ -163,7 +215,7 @@ def markdown_to_html(value):
             if paragraph:
                 blocks.append("<p>" + html.escape(" ".join(paragraph)) + "</p>")
                 paragraph = []
-            blocks.append("<h2>" + html.escape(line[3:].strip()) + "</h2>")
+            blocks.append("<h3>" + html.escape(line[3:].strip()) + "</h3>")
             continue
         paragraph.append(re.sub(r"\*\*(.*?)\*\*", r"\1", line))
     if paragraph:
@@ -282,6 +334,7 @@ on conflict do nothing;
     psql_exec(database_url, f"""
 update prompt_inputs
 set "Status" = {sql(status)},
+    "PromptTime" = {sql(publish_at.strftime("%H:%M:%S"))}::time,
     "ArticleFilePath" = {sql(f"files/{row['Yayin_Tarihi'][:10]}/article-{order_value}.txt")},
     "ImageFilePath" = {sql(f"files/{row['Yayin_Tarihi'][:10]}/image-{order_value}.jpg")},
     "UpdatedAt" = now()
