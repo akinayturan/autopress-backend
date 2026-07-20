@@ -6,6 +6,9 @@ riderModule.iml
 .idea
 .DS_Store
 .env
+src/AutoPress.Api.Server/appsettings.json
+src/AutoPress.Api.Server/appsettings.*.json
+!src/AutoPress.Api.Server/appsettings.example.json
 src/prompt.txt
 src/promt_special.csv
 src/prompts_publish_list.csv

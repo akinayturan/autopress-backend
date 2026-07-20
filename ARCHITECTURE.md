@@ -75,7 +75,12 @@ implementation can be added without changing the existing local storage behavior
 
 ## Application Configuration
 
-- `ConnectionStrings:Database`: PostgreSQL connection string
+- `database`: PostgreSQL connection string
+- `jwt`: symmetric key for JWT signing
+- `hash`: signing/hash key
+- `lightViewer:baseUrl`: light viewer endpoint
+- `smtp:*`: SMTP configuration
+- `surf:ipBypass:all`: surf IP bypass list
 - `Database:ApplyMigrationsOnStartup`: defaults to `false`
 - `Uploads:RootPath`: physical folder or path relative to the content root
 - `Uploads:RequestPath`: public URL prefix
@@ -84,7 +89,7 @@ implementation can be added without changing the existing local storage behavior
 Environment variable example:
 
 ```bash
-ConnectionStrings__Database='Host=localhost;Port=5432;Database=autopress;Username=autopress;Password=autopress'
+database='Host=localhost;Port=5432;Database=autopress;Username=autopress;Password=autopress'
 Uploads__RootPath='uploads'
 ```
 

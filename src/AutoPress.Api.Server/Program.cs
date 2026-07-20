@@ -9,6 +9,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
+var jwt = builder.Configuration["jwt"]
+    ?? throw new InvalidOperationException("jwt is required.");
 
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers();
@@ -18,7 +20,7 @@ builder.Services.AddAutoPressServices();
 builder.Services
     .AddAuthorization()
     .AddJustAuthenticator(auth => auth
-        .UseSymmetricKey(builder.Configuration["Jwt:Key"] ?? "autopress-development-jwt-signing-key")
+        .UseSymmetricKey(jwt)
         .UseHandler<AuthenticatorService, AuthClient, UserEntity>()
         .SetIssuer("AutoPress")
         .SetAudience("AutoPress Users")
