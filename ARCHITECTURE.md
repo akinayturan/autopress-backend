@@ -2,7 +2,7 @@
 
 The AutoPress backend uses the layered separation from the `template.backend`
 project. The template's WebDAV/Hetzner storage implementation was not adopted;
-files are stored in the local `uploads` folder in the API project.
+files are stored in the local `src/uploads` folder.
 
 ## Projects
 
@@ -13,7 +13,7 @@ src/
 |- AutoPress.Query.Projections/  Entity -> DTO query projections
 |- AutoPress.Services/           Business rules and application services
 |- AutoPress.Api.Server/         ASP.NET Core host and controllers
-`- iprompt-backend/              Existing content generation/publishing console application
+`- iprompt-backend/              Content generation/publishing console application
 ```
 
 ## Dependency Direction
@@ -29,7 +29,7 @@ Api.Server -> Models
 - `Query.Projections` converts queries into DTOs by projecting in the database.
 - `Services` applies business rules independently from controllers.
 - `Api.Server` is the composition root for dependency injection and the HTTP pipeline.
-- The existing `iprompt-backend` console application is kept separate without breaking it.
+- The `iprompt-backend` console application stays inside this backend repo under `src/`.
 
 ## PostgreSQL and Migration Rules
 
@@ -60,14 +60,15 @@ Default settings:
 ```json
 {
   "Uploads": {
-    "RootPath": "uploads",
+    "RootPath": "../uploads",
     "RequestPath": "/uploads"
   }
 }
 ```
 
 A relative `RootPath` is resolved against the `AutoPress.Api.Server` content root.
-Uploaded files are stored as `uploads/yyyy/MM/<guid>.<ext>` and served from
+Uploaded files are stored as `../uploads/yyyy/MM/<guid>.<ext>` under `src/uploads`
+and served from
 `/uploads/...`. Folder contents are not committed to git; only `.gitkeep` is tracked.
 
 Storage access sits behind `IFileStorage`. If S3 or WebDAV is needed later, a new
@@ -90,7 +91,7 @@ Environment variable example:
 
 ```bash
 database='Host=localhost;Port=5432;Database=autopress;Username=autopress;Password=autopress'
-Uploads__RootPath='uploads'
+Uploads__RootPath='../uploads'
 ```
 
 ## Frontend Boundaries

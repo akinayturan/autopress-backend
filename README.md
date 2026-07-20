@@ -1,7 +1,7 @@
 # autopress-backend
 
-This folder is the new AutoPress backend foundation. It keeps the original
-content-generation console app from `iprompt-backend`, and adds the layered
+This folder is the AutoPress backend foundation. It keeps the content-generation
+console app under `src/iprompt-backend`, and adds the layered
 AutoPress CMS API plus WordPress import flow.
 
 This project is a .NET Console application that generates prompts, articles, and
@@ -37,7 +37,7 @@ Core endpoints:
 - `GET /api/taxonomy/tags`
 - `POST /api/import/wordpress`
 
-Files are stored in `src/AutoPress.Api.Server/uploads` instead of WebDAV.
+Files are stored in `src/uploads` instead of WebDAV.
 The API does not apply migrations automatically on startup by default.
 
 ## Requirements
@@ -55,10 +55,10 @@ For practical use, run commands from the `autopress` root:
 
 ## Setup
 
-Create the `.env` file from `iprompt-backend/.env.example`.
+Create the `.env` file from `autopress-backend/.env.example`.
 
 ```bash
-cd "$HOME/httpdocs/autopress/iprompt-backend"
+cd "$HOME/httpdocs/autopress/autopress-backend"
 cp .env.example .env
 ```
 
@@ -68,7 +68,7 @@ cp .env.example .env
 
 ```bash
 cd "$HOME/httpdocs/autopress"
-dotnet run --project iprompt-backend/src/iprompt-backend/iprompt-backend.csproj -- \
+dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
   promt_special.csv \
   files \
   "$(pwd)/prompts_publish_list.csv" \
@@ -78,7 +78,7 @@ dotnet run --project iprompt-backend/src/iprompt-backend/iprompt-backend.csproj 
 ### 2) Article generation (Gemini)
 
 ```bash
-dotnet run --project iprompt-backend/src/iprompt-backend/iprompt-backend.csproj -- \
+dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
   generate-articles \
   prompts_publish_list.csv \
   files
@@ -93,7 +93,7 @@ Options:
 ### 3) Image generation
 
 ```bash
-dotnet run --project iprompt-backend/src/iprompt-backend/iprompt-backend.csproj -- \
+dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
   generate-images \
   prompts_publish_list.csv \
   files
@@ -119,7 +119,7 @@ Notes:
 ### 4) WordPress publishing
 
 ```bash
-dotnet run --project iprompt-backend/src/iprompt-backend/iprompt-backend.csproj -- \
+dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
   publish-wordpress \
   prompts_publish_list.csv \
   files \
@@ -138,13 +138,13 @@ Options:
 With script:
 
 ```bash
-bash iprompt-backend/scripts/publish_wordpress.sh 2026-03-10 future --dry-run
+bash autopress-backend/scripts/publish_wordpress.sh 2026-03-10 future --dry-run
 ```
 
 ### 5) Pinterest publishing
 
 ```bash
-dotnet run --project iprompt-backend/src/iprompt-backend/iprompt-backend.csproj -- \
+dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
   publish-pinterest \
   prompts_publish_list.csv \
   files
@@ -162,7 +162,7 @@ Options:
 ### 6) Pinterest manual export
 
 ```bash
-dotnet run --project iprompt-backend/src/iprompt-backend/iprompt-backend.csproj -- \
+dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
   publish-pinterest-manual \
   prompts_publish_list.csv \
   files \
@@ -172,14 +172,14 @@ dotnet run --project iprompt-backend/src/iprompt-backend/iprompt-backend.csproj 
 Shortcut:
 
 ```bash
-cd "$HOME/httpdocs/autopress/iprompt-backend"
+cd "$HOME/httpdocs/autopress/autopress-backend"
 ./scripts/create_pinterest_csv.sh 2026-04-02
 ```
 
 ### 7) X (Twitter) publishing
 
 ```bash
-dotnet run --project iprompt-backend/src/iprompt-backend/iprompt-backend.csproj -- \
+dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
   publish-twitter \
   prompts_publish_list.csv \
   files
@@ -196,7 +196,7 @@ Options:
 ### 8) Instagram publishing
 
 ```bash
-dotnet run --project iprompt-backend/src/iprompt-backend/iprompt-backend.csproj -- \
+dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
   publish-instagram \
   prompts_publish_list.csv \
   files
@@ -212,19 +212,19 @@ Options:
 
 ## Script Shortcuts
 
-Scripts work from both the `autopress` root and the `iprompt-backend` folder. In
+Scripts work from both the `autopress` root and the `autopress-backend` folder. In
 scripts that accept a date, if the first parameter is `YYYY-MM-DD`, it is passed
 as `--date`; CLI options can be added after it.
 
 ```bash
-./iprompt-backend/scripts/generate_prompts.sh
-./iprompt-backend/scripts/generate_articles.sh 2026-03-10 --max 5
-./iprompt-backend/scripts/generate_images.sh 2026-03-10 --image-provider gemini
-./iprompt-backend/scripts/publish_wordpress.sh 2026-03-10 future --dry-run
-./iprompt-backend/scripts/publish_pinterest.sh 2026-03-10 --dry-run
-./iprompt-backend/scripts/create_pinterest_csv.sh 2026-03-10
-./iprompt-backend/scripts/publish_twitter.sh 2026-03-10 --dry-run
-./iprompt-backend/scripts/publish_instagram.sh 2026-03-10 --dry-run
+./autopress-backend/scripts/generate_prompts.sh
+./autopress-backend/scripts/generate_articles.sh 2026-03-10 --max 5
+./autopress-backend/scripts/generate_images.sh 2026-03-10 --image-provider gemini
+./autopress-backend/scripts/publish_wordpress.sh 2026-03-10 future --dry-run
+./autopress-backend/scripts/publish_pinterest.sh 2026-03-10 --dry-run
+./autopress-backend/scripts/create_pinterest_csv.sh 2026-03-10
+./autopress-backend/scripts/publish_twitter.sh 2026-03-10 --dry-run
+./autopress-backend/scripts/publish_instagram.sh 2026-03-10 --dry-run
 ```
 
 ## Important Environment Variables

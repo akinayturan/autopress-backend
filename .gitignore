@@ -14,5 +14,5 @@ src/promt_special.csv
 src/prompts_publish_list.csv
 src/prompts_publish_wp.csv
 src/files/*
-src/AutoPress.Api.Server/uploads/*
-!src/AutoPress.Api.Server/uploads/.gitkeep
+src/uploads/*
+!src/uploads/.gitkeep
