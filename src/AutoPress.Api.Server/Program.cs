@@ -9,6 +9,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Host.UseSystemd();
+builder.WebHost.UseKestrel(a => a.UseSystemd());
 var jwt = builder.Configuration["jwt"]
     ?? throw new InvalidOperationException("jwt is required.");
 
