@@ -1,3 +1,4 @@
+using AutoPress.Api.Server.Utils;
 using AutoPress.Models.Users;
 using AutoPress.Query.Projections;
 using AutoPress.Storage;
@@ -15,14 +16,18 @@ namespace AutoPress.Api.Server.Controllers;
 public sealed class UserController(AppDbContext db, IPasswordProvider passwordProvider) : ControllerBase
 {
     [HttpGet]
-    public async Task<List<UserDto>> List(string? query = null, CancellationToken cancellationToken = default)
-        => await db.Users
+    public async Task<Pagination<UserDto>> List(string? query = null, CancellationToken cancellationToken = default)
+    {
+        var data = await db.Users
             .Where(user => query == null ||
                            EF.Functions.ILike((user.FirstName ?? "") + " " + (user.LastName ?? ""), $"%{query}%") ||
                            EF.Functions.ILike(user.Email, $"%{query}%"))
             .OrderBy(user => user.Id)
             .ToUserDtos()
             .ToListAsync(cancellationToken);
+
+        return this.Paginate(data);
+    }
 
     [HttpGet("me")]
     [HttpGet("{id:int}")]
