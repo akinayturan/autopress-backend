@@ -74,6 +74,13 @@ public sealed class PostService(AppDbContext db)
             .SingleOrDefaultAsync(cancellationToken);
     }
 
+    public Task<PostDto?> FindByIdAsync(long id, CancellationToken cancellationToken = default)
+        => db.Posts
+            .AsNoTracking()
+            .Where(post => post.Id == id)
+            .ToPostDtos()
+            .SingleOrDefaultAsync(cancellationToken);
+
     public async Task<PostDto> CreateAsync(
         UpsertPostRequest request,
         CancellationToken cancellationToken = default)

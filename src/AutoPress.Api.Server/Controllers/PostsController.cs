@@ -23,6 +23,13 @@ public sealed class PostsController(PostService posts) : ControllerBase
         return this.Paginate(data);
     }
 
+    [HttpGet("{id:long}")]
+    public async Task<ActionResult<PostDto>> Get(long id, CancellationToken cancellationToken)
+    {
+        var post = await posts.FindByIdAsync(id, cancellationToken);
+        return post is null ? NotFound() : Ok(post);
+    }
+
     [HttpGet("{slug}")]
     public async Task<ActionResult<PostDto>> Get(string slug, CancellationToken cancellationToken)
     {
