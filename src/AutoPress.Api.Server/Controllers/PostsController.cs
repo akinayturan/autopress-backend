@@ -47,6 +47,7 @@ public sealed class PostsController(PostService posts) : ControllerBase
     }
 
     [HttpPut("{id:long}")]
+    [HttpPatch("{id:long}")]
     public async Task<ActionResult<PostDto>> Update(
         long id,
         [FromBody] UpsertPostRequest request,
