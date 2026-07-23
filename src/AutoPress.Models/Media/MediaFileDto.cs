@@ -1,5 +1,7 @@
 namespace AutoPress.Models.Media;
 
+using System.Text.Json.Serialization;
+
 public sealed record MediaFileDto
 {
     public long Id { get; init; }
@@ -11,4 +13,10 @@ public sealed record MediaFileDto
     public long Size { get; init; }
     public string? AltText { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
+
+    [JsonPropertyName("name")]
+    public string Name => FileName;
+
+    [JsonPropertyName("access_url")]
+    public string AccessUrl => PublicUrl;
 }
