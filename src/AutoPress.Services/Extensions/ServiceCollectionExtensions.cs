@@ -10,6 +10,7 @@ public static class ServiceCollectionExtensions
             .AddScoped<PostService>()
             .AddScoped<PageService>()
             .AddScoped<PromptService>()
+            .AddScoped<PromptInputService>()
             .AddScoped<LanguageService>()
             .AddScoped<MediaService>()
             .AddScoped<TaxonomyService>()
