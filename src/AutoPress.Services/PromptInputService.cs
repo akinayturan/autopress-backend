@@ -7,7 +7,10 @@ namespace AutoPress.Services;
 
 public sealed class PromptInputService(AppDbContext db)
 {
-    public Task<List<PromptInputDto>> ListAsync(string? status = null, CancellationToken cancellationToken = default)
+    public Task<List<PromptInputDto>> ListAsync(
+        string? status = null,
+        DateOnly? promptDate = null,
+        CancellationToken cancellationToken = default)
     {
         var query = db.PromptInputs
             .AsNoTracking()
@@ -17,6 +20,11 @@ public sealed class PromptInputService(AppDbContext db)
         {
             var normalizedStatus = status.Trim().ToLower();
             query = query.Where(promptInput => promptInput.Status.ToLower() == normalizedStatus);
+        }
+
+        if (promptDate is not null)
+        {
+            query = query.Where(promptInput => promptInput.PromptDate == promptDate);
         }
 
         return query
@@ -32,6 +40,48 @@ public sealed class PromptInputService(AppDbContext db)
             .Where(promptInput => promptInput.Id == id)
             .ToPromptInputDtos()
             .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<ResolvedPromptInputDto?> ResolvePromptAsync(long id, CancellationToken cancellationToken = default)
+    {
+        var promptInput = await db.PromptInputs
+            .AsNoTracking()
+            .Include(x => x.Category)
+            .Include(x => x.Prompt)
+            .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (promptInput is null)
+        {
+            return null;
+        }
+
+        var prompt = promptInput.Prompt ?? await db.Prompts
+            .AsNoTracking()
+            .Where(x => x.IsActive)
+            .OrderBy(x => x.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (prompt is null)
+        {
+            return null;
+        }
+
+        var category = promptInput.Category?.Name ?? string.Empty;
+        var topic = promptInput.TopicTitle ?? string.Empty;
+
+        return new ResolvedPromptInputDto
+        {
+            PromptInputId = promptInput.Id,
+            PromptId = prompt.Id,
+            PromptName = prompt.Name,
+            PromptKey = prompt.Key,
+            PromptDate = promptInput.PromptDate,
+            PromptTime = promptInput.PromptTime,
+            PromptOrder = promptInput.PromptOrder,
+            CategoryName = promptInput.Category?.Name,
+            TopicTitle = promptInput.TopicTitle,
+            Content = ResolvePromptContent(prompt.Content, promptInput.PromptDate, category, topic)
+        };
+    }
 
     public async Task<PromptInputDto?> UpdateAsync(
         long id,
@@ -78,4 +128,16 @@ public sealed class PromptInputService(AppDbContext db)
         var normalized = value?.Trim();
         return string.IsNullOrWhiteSpace(normalized) ? null : normalized;
     }
+
+    private static string ResolvePromptContent(
+        string promptTemplate,
+        DateOnly promptDate,
+        string category,
+        string topic)
+        => promptTemplate
+            .Replace("{KATEGORİ}", category)
+            .Replace("{MAKALE KONUSU}", topic)
+            .Replace("{MAKALE_KONUSU}", topic)
+            .Replace("{TARIH}", promptDate.ToString("yyyy-MM-dd"))
+            .Replace("{TARiH}", promptDate.ToString("yyyy-MM-dd"));
 }

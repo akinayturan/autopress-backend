@@ -12,9 +12,10 @@ public sealed class PromptInputsController(PromptInputService promptInputs) : Co
     [HttpGet]
     public async Task<Pagination<PromptInputDto>> List(
         [FromQuery] string? status,
+        [FromQuery] DateOnly? promptDate,
         CancellationToken cancellationToken)
     {
-        var data = await promptInputs.ListAsync(status, cancellationToken);
+        var data = await promptInputs.ListAsync(status, promptDate, cancellationToken);
         return this.Paginate(data);
     }
 
@@ -23,6 +24,13 @@ public sealed class PromptInputsController(PromptInputService promptInputs) : Co
     {
         var promptInput = await promptInputs.FindAsync(id, cancellationToken);
         return promptInput is null ? NotFound() : Ok(promptInput);
+    }
+
+    [HttpGet("{id:long}/resolved-prompt")]
+    public async Task<ActionResult<ResolvedPromptInputDto>> ResolvedPrompt(long id, CancellationToken cancellationToken)
+    {
+        var prompt = await promptInputs.ResolvePromptAsync(id, cancellationToken);
+        return prompt is null ? NotFound() : Ok(prompt);
     }
 
     [HttpPut("{id:long}")]
