@@ -7,13 +7,24 @@ namespace AutoPress.Services;
 
 public sealed class PromptInputService(AppDbContext db)
 {
-    public Task<List<PromptInputDto>> ListAsync(CancellationToken cancellationToken = default)
-        => db.PromptInputs
+    public Task<List<PromptInputDto>> ListAsync(string? status = null, CancellationToken cancellationToken = default)
+    {
+        var query = db.PromptInputs
             .AsNoTracking()
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            var normalizedStatus = status.Trim().ToLower();
+            query = query.Where(promptInput => promptInput.Status.ToLower() == normalizedStatus);
+        }
+
+        return query
             .OrderByDescending(promptInput => promptInput.PromptDate)
             .ThenBy(promptInput => promptInput.PromptOrder)
             .ToPromptInputDtos()
             .ToListAsync(cancellationToken);
+    }
 
     public Task<PromptInputDto?> FindAsync(long id, CancellationToken cancellationToken = default)
         => db.PromptInputs

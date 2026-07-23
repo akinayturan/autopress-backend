@@ -10,9 +10,11 @@ namespace AutoPress.Api.Server.Controllers;
 public sealed class PromptInputsController(PromptInputService promptInputs) : ControllerBase
 {
     [HttpGet]
-    public async Task<Pagination<PromptInputDto>> List(CancellationToken cancellationToken)
+    public async Task<Pagination<PromptInputDto>> List(
+        [FromQuery] string? status,
+        CancellationToken cancellationToken)
     {
-        var data = await promptInputs.ListAsync(cancellationToken);
+        var data = await promptInputs.ListAsync(status, cancellationToken);
         return this.Paginate(data);
     }
 
