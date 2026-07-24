@@ -40,6 +40,7 @@ public sealed class PromptsController(PromptService prompts) : ControllerBase
     }
 
     [HttpPut("{id:long}")]
+    [HttpPatch("{id:long}")]
     public async Task<ActionResult<PromptDto>> Update(
         long id,
         [FromBody] UpsertPromptRequest request,
