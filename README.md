@@ -116,7 +116,44 @@ Notes:
 - Image prompt source: `# 13 - GÖRSEL PROMPT` inside the article
 - `--aspect-ratio` is not supported for Cloudflare.
 
-### 4) WordPress publishing
+### 4) Live AutoPress publishing
+
+The new Eski Pano flow publishes directly to the live AutoPress API. It reads a
+`PromptInput`, resolves the active prompt, generates the article with OpenAI,
+creates the image with Cloudflare, uploads media, creates the post, marks the
+prompt input as `Published`, and links `prompt_posts`.
+
+Required local environment values:
+
+```bash
+cp scripts/publish-live.env.example .env.local
+# then fill OPENAI_API_KEY if it is not already in .env
+```
+
+Publish one prompt input:
+
+```bash
+bun scripts/publish-live-prompt-input.mjs 687
+```
+
+Publish all planned prompt inputs for a date:
+
+```bash
+bun scripts/publish-live-date.mjs 2026-07-24
+```
+
+Useful options:
+- `--dry-run` generates and prints the planned article payload without publishing.
+- `--force` allows already published prompt inputs to be republished.
+
+Shell wrappers are also available:
+
+```bash
+./scripts/publish_live_prompt_input.sh 687
+./scripts/publish_live_date.sh 2026-07-24
+```
+
+### 5) WordPress publishing
 
 ```bash
 dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
@@ -141,7 +178,7 @@ With script:
 bash autopress-backend/scripts/publish_wordpress.sh 2026-03-10 future --dry-run
 ```
 
-### 5) Pinterest publishing
+### 6) Pinterest publishing
 
 ```bash
 dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
@@ -159,7 +196,7 @@ Options:
 - `--required-daily-count 5`
 - `--daily-batch-check off`
 
-### 6) Pinterest manual export
+### 7) Pinterest manual export
 
 ```bash
 dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
@@ -176,7 +213,7 @@ cd "$HOME/httpdocs/autopress/autopress-backend"
 ./scripts/create_pinterest_csv.sh 2026-04-02
 ```
 
-### 7) X (Twitter) publishing
+### 8) X (Twitter) publishing
 
 ```bash
 dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
@@ -193,7 +230,7 @@ Options:
 - `--article-file files/2026-03-10/article-1.txt`
 - `--append-link none|first|last`
 
-### 8) Instagram publishing
+### 9) Instagram publishing
 
 ```bash
 dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \

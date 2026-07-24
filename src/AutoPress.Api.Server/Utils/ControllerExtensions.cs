@@ -19,7 +19,7 @@ public static class ControllerExtensions
         bool orderSupported = true)
     {
         var page = ReadInt(controller, "page", 1);
-        var itemPerPage = ReadInt(controller, "itemPerPage", 20);
+        var itemPerPage = ReadInt(controller, "itemPerPage", 15);
         var items = source;
 
         if (orderSupported && controller.Request.Query.TryGetValue("sort", out var sort))
