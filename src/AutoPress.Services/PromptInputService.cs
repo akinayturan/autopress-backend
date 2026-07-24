@@ -1,6 +1,7 @@
 using AutoPress.Models.PromptInputs;
 using AutoPress.Query.Projections;
 using AutoPress.Storage;
+using AutoPress.Storage.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace AutoPress.Services;
@@ -107,6 +108,42 @@ public sealed class PromptInputService(AppDbContext db)
         promptInput.Status = NormalizeRequired(request.Status, "Status");
         promptInput.ScheduledAt = request.ScheduledAt;
         promptInput.UpdatedAt = DateTimeOffset.UtcNow;
+
+        await db.SaveChangesAsync(cancellationToken);
+        return await FindAsync(id, cancellationToken);
+    }
+
+    public async Task<PromptInputDto?> LinkPostAsync(
+        long id,
+        LinkPromptInputPostRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var promptInput = await db.PromptInputs
+            .Include(x => x.PromptPost)
+            .SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+
+        if (promptInput is null)
+        {
+            return null;
+        }
+
+        var promptPost = promptInput.PromptPost ?? new PromptPostEntity
+        {
+            PromptInputId = id,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        promptPost.PostId = request.PostId;
+        promptPost.Slug = NormalizeOptional(request.Slug);
+        promptPost.PostUrl = NormalizeOptional(request.PostUrl);
+        promptPost.PublishedAt = request.PublishedAt;
+        promptPost.PublishResult = NormalizeOptional(request.PublishResult);
+        promptPost.UpdatedAt = DateTimeOffset.UtcNow;
+
+        if (promptInput.PromptPost is null)
+        {
+            db.PromptPosts.Add(promptPost);
+        }
 
         await db.SaveChangesAsync(cancellationToken);
         return await FindAsync(id, cancellationToken);

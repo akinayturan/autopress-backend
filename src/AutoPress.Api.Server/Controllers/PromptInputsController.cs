@@ -43,4 +43,14 @@ public sealed class PromptInputsController(PromptInputService promptInputs) : Co
         var promptInput = await promptInputs.UpdateAsync(id, request, cancellationToken);
         return promptInput is null ? NotFound() : Ok(promptInput);
     }
+
+    [HttpPost("{id:long}/post")]
+    public async Task<ActionResult<PromptInputDto>> LinkPost(
+        long id,
+        [FromBody] LinkPromptInputPostRequest request,
+        CancellationToken cancellationToken)
+    {
+        var promptInput = await promptInputs.LinkPostAsync(id, request, cancellationToken);
+        return promptInput is null ? NotFound() : Ok(promptInput);
+    }
 }
