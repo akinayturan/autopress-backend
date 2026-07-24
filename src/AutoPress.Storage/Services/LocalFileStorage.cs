@@ -25,11 +25,12 @@ public sealed class LocalFileStorage : IFileStorage
         Stream stream,
         string fileName,
         string contentType,
+        DateTimeOffset? storageDate = null,
         CancellationToken cancellationToken = default)
     {
         var extension = Path.GetExtension(fileName).ToLowerInvariant();
         var safeName = $"{Guid.NewGuid():N}{extension}";
-        var dateFolder = DateTimeOffset.UtcNow.ToString("yyyy/MM");
+        var dateFolder = (storageDate ?? DateTimeOffset.UtcNow).UtcDateTime.ToString("yyyy/MM");
         var relativePath = Path.Combine(dateFolder, safeName).Replace('\\', '/');
         var physicalDirectory = Path.Combine(_rootPath, dateFolder);
         var physicalPath = Path.Combine(_rootPath, relativePath);

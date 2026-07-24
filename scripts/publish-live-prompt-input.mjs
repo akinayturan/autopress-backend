@@ -59,7 +59,7 @@ console.log("Generating Cloudflare image...");
 const imageBytes = await generateCloudflareImage(article.imagePrompt);
 
 console.log("Uploading media...");
-const media = await uploadMedia(imageBytes, imageFileName, article.imageAltText || article.titleEn);
+const media = await uploadMedia(imageBytes, imageFileName, article.imageAltText || article.titleEn, publishAt);
 
 console.log("Creating post...");
 const post = await apiPost("/posts", {
@@ -348,10 +348,11 @@ async function generateCloudflareImage(prompt) {
   return Uint8Array.from(Buffer.from(imageBase64, "base64"));
 }
 
-async function uploadMedia(bytes, fileName, altText) {
+async function uploadMedia(bytes, fileName, altText, folderDate) {
   const form = new FormData();
   form.set("file", new File([bytes], fileName, { type: "image/jpeg" }));
   form.set("altText", altText);
+  form.set("folderDate", folderDate);
 
   const response = await fetch(`${config.apiUrl}/media`, {
     method: "POST",

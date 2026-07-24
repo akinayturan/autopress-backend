@@ -13,9 +13,10 @@ public sealed class MediaService(AppDbContext db, IFileStorage fileStorage)
         string fileName,
         string contentType,
         string? altText,
+        DateTimeOffset? storageDate = null,
         CancellationToken cancellationToken = default)
     {
-        var stored = await fileStorage.SaveAsync(stream, fileName, contentType, cancellationToken);
+        var stored = await fileStorage.SaveAsync(stream, fileName, contentType, storageDate, cancellationToken);
         var entity = new MediaFileEntity
         {
             FileName = stored.FileName,

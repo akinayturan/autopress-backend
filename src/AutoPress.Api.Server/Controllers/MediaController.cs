@@ -13,6 +13,7 @@ public sealed class MediaController(MediaService media) : ControllerBase
     public async Task<ActionResult<MediaFileDto>> Upload(
         IFormFile file,
         [FromForm] string? altText,
+        [FromForm] DateTimeOffset? folderDate,
         CancellationToken cancellationToken)
     {
         if (file.Length == 0)
@@ -26,6 +27,7 @@ public sealed class MediaController(MediaService media) : ControllerBase
             file.FileName,
             file.ContentType,
             altText,
+            folderDate,
             cancellationToken);
 
         return Created(result.PublicUrl, result);

@@ -9,6 +9,7 @@ public interface IFileStorage
         Stream stream,
         string fileName,
         string contentType,
+        DateTimeOffset? storageDate = null,
         CancellationToken cancellationToken = default);
 
     Task DeleteAsync(string storagePath, CancellationToken cancellationToken = default);
