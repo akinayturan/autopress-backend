@@ -57,6 +57,80 @@ public sealed class PostService(AppDbContext db)
             .ToListAsync(cancellationToken);
     }
 
+    public Task<int> CountAsync(
+        bool publishedOnly = true,
+        string postType = "post",
+        CancellationToken cancellationToken = default)
+        => BuildPostQuery(publishedOnly, postType).CountAsync(cancellationToken);
+
+    public Task<List<PostDto>> RecentAsync(
+        int take = 5,
+        CancellationToken cancellationToken = default)
+        => BuildPostQuery(publishedOnly: true, postType: "post")
+            .OrderByDescending(post => post.PublishedAt ?? post.CreatedAt)
+            .Take(Math.Clamp(take, 1, 20))
+            .ToPostDtos(includeContent: false)
+            .ToListAsync(cancellationToken);
+
+    public async Task<AdjacentPostsDto?> AdjacentAsync(
+        string slug,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedSlug = NormalizeSlug(slug);
+        var current = await BuildPostQuery(publishedOnly: true, postType: "post")
+            .Where(post => post.Slug == normalizedSlug)
+            .Select(post => new { post.Id })
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (current is null)
+        {
+            return null;
+        }
+
+        var previous = await BuildPostQuery(publishedOnly: true, postType: "post")
+            .Where(post => post.Id < current.Id)
+            .OrderByDescending(post => post.Id)
+            .Take(1)
+            .ToPostDtos(includeContent: false)
+            .SingleOrDefaultAsync(cancellationToken);
+        var next = await BuildPostQuery(publishedOnly: true, postType: "post")
+            .Where(post => post.Id > current.Id)
+            .OrderBy(post => post.Id)
+            .Take(1)
+            .ToPostDtos(includeContent: false)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        return new AdjacentPostsDto
+        {
+            Previous = previous,
+            Next = next
+        };
+    }
+
+    public async Task<List<PostArchiveDto>> ArchivesAsync(
+        int take = 12,
+        CancellationToken cancellationToken = default)
+    {
+        var publishedDates = await BuildPostQuery(publishedOnly: true, postType: "post")
+            .Where(post => post.PublishedAt != null)
+            .Select(post => post.PublishedAt!.Value)
+            .ToListAsync(cancellationToken);
+
+        return publishedDates
+            .GroupBy(date => new { date.Year, date.Month })
+            .OrderByDescending(group => group.Key.Year)
+            .ThenByDescending(group => group.Key.Month)
+            .Take(Math.Clamp(take, 1, 60))
+            .Select(group => new PostArchiveDto
+            {
+                Key = $"{group.Key.Year}-{group.Key.Month:D2}",
+                Year = group.Key.Year,
+                Month = group.Key.Month,
+                Count = group.Count()
+            })
+            .ToList();
+    }
+
     public Task<PostDto?> FindBySlugAsync(
         string slug,
         string postType = "post",
@@ -164,6 +238,26 @@ public sealed class PostService(AppDbContext db)
 
     public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default)
         => await db.Posts.Where(post => post.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
+
+    private IQueryable<PostEntity> BuildPostQuery(bool publishedOnly, string? postType)
+    {
+        var query = db.Posts.AsNoTracking();
+
+        if (publishedOnly)
+        {
+            var now = DateTimeOffset.UtcNow;
+            query = query.Where(post =>
+                post.Status == PostStatus.Published ||
+                (post.Status == PostStatus.Scheduled && post.PublishedAt <= now));
+        }
+
+        if (!string.IsNullOrWhiteSpace(postType))
+        {
+            query = query.Where(post => post.PostType == postType);
+        }
+
+        return query;
+    }
 
     private static DateTimeOffset? ResolvePublishedAt(UpsertPostRequest request)
         => request.Status switch
