@@ -5,6 +5,7 @@ using AutoPress.Storage;
 using AutoPress.Storage.Entities;
 using AutoPress.Storage.Extensions;
 using JustAuthenticator.Extensions;
+using JustScheduler;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 
@@ -18,7 +19,16 @@ builder.Services.AddProblemDetails();
 builder.Services.AddControllers();
 builder.Services.AddHealthChecks();
 builder.Services.AddAutoPressStorage(builder.Configuration);
-builder.Services.AddAutoPressServices();
+builder.Services
+    .AddJustScheduler(scheduler =>
+    {
+        scheduler
+            .WithRunner<AutoPress.Services.ScheduledPostPublisherJob>()
+            .ScheduleOnce()
+            .ScheduleByCron("0 */4 * * *")
+            .Build();
+    })
+    .AddAutoPressServices();
 builder.Services
     .AddAuthorization()
     .AddJustAuthenticator(auth => auth

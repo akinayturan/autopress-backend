@@ -9,6 +9,7 @@ public static class ServiceCollectionExtensions
         => services
             .AddScoped<PostService>()
             .AddScoped<PageService>()
+            .AddScoped<ScheduledPostPublisherJob>()
             .AddScoped<PromptService>()
             .AddScoped<PromptInputService>()
             .AddScoped<LanguageService>()
