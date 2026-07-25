@@ -11,6 +11,8 @@ const args = process.argv.slice(2);
 const promptInputId = args.find((arg) => !arg.startsWith("--"));
 const force = args.includes("--force");
 const dryRun = args.includes("--dry-run");
+const articleJsonArg = args.find((arg) => arg.startsWith("--article-json="));
+const articleJsonPath = articleJsonArg ? articleJsonArg.split("=", 2)[1] : null;
 
 if (!promptInputId || !/^\d+$/.test(promptInputId)) {
   fail("Usage: bun scripts/publish-live-prompt-input.mjs <promptInputId> [--force] [--dry-run]");
@@ -26,7 +28,7 @@ const config = {
   clientSecret: env("AUTOPRESS_CLIENT_SECRET", "autopress-portal-secret"),
   username: env("AUTOPRESS_USERNAME", "admin@autopress.local"),
   password: env("AUTOPRESS_PASSWORD", "autopress"),
-  openaiApiKey: requiredEnv("OPENAI_API_KEY"),
+  openaiApiKey: articleJsonPath ? env("OPENAI_API_KEY", "") : requiredEnv("OPENAI_API_KEY"),
   openaiModel: env("OPENAI_MODEL", "gpt-5-mini"),
   cloudflareAccountId: requiredEnv("CLOUDFLARE_ACCOUNT_ID"),
   cloudflareApiToken: requiredEnv("CLOUDFLARE_API_TOKEN"),
@@ -41,11 +43,12 @@ if (promptInput.status === "Published" && promptInput.postId && !force) {
 }
 
 const resolvedPrompt = await apiGet(`/prompt-inputs/${promptInputId}/resolved-prompt`);
-console.log(`Generating article for PromptInput ${promptInput.id}: ${promptInput.topicTitle}`);
-const article = await generateArticle(resolvedPrompt.content);
+console.log(`${articleJsonPath ? "Loading" : "Generating"} article for PromptInput ${promptInput.id}: ${promptInput.topicTitle}`);
+const article = articleJsonPath ? loadArticleJson(articleJsonPath) : await generateArticle(resolvedPrompt.content);
 validateArticle(article);
 
 const publishAt = promptInput.scheduledAt ?? new Date().toISOString();
+const isScheduled = new Date(publishAt).getTime() > Date.now();
 const slug = normalizeSlug(article.slug || article.titleEn);
 const articlePath = `files/${promptInput.promptDate}/article-${promptInput.promptOrder}.txt`;
 const imageFileName = `${slug}.jpg`;
@@ -76,7 +79,7 @@ const post = await apiPost("/posts", {
   contentEn: article.contentEn,
   contentTr: article.contentTr,
   contentPt: article.contentPt,
-  status: 2,
+  status: isScheduled ? 1 : 2,
   publishedAt: publishAt,
   seoTitle: article.seoTitle || article.titleEn,
   seoDescription: article.seoDescription,
@@ -97,7 +100,7 @@ const updatedPromptInput = await apiPatch(`/prompt-inputs/${promptInput.id}`, {
   articleFilePath: articlePath,
   imageFilePath: media.publicUrl.replace(/^\//, ""),
   mediaFileId: media.id,
-  status: "Published",
+  status: isScheduled ? "Scheduled" : "Published",
   scheduledAt: publishAt
 });
 
@@ -107,7 +110,9 @@ const linkedPromptInput = await apiPost(`/prompt-inputs/${promptInput.id}/post`,
   slug: post.slug,
   postUrl: `${config.homeUrl}/${post.slug}`,
   publishedAt: post.publishedAt ?? publishAt,
-  publishResult: "Published with local AutoPress live publisher."
+  publishResult: isScheduled
+    ? "Scheduled with local AutoPress live publisher."
+    : "Published with local AutoPress live publisher."
 });
 
 const articleSnapshotPath = resolve("/tmp", `autopress-prompt-input-${promptInput.id}-article.json`);
@@ -156,6 +161,19 @@ function requiredEnv(name) {
   }
 
   return value;
+}
+
+function loadArticleJson(path) {
+  const fullPath = resolve(path);
+  if (!existsSync(fullPath)) {
+    fail(`Article JSON file not found: ${fullPath}`);
+  }
+
+  try {
+    return JSON.parse(readFileSync(fullPath, "utf8"));
+  } catch (error) {
+    fail(`Article JSON file could not be parsed: ${error.message}`);
+  }
 }
 
 async function getToken() {
