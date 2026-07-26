@@ -63,6 +63,83 @@ namespace AutoPress.Storage.Migrations
                     b.ToTable("categories", (string)null);
                 });
 
+            modelBuilder.Entity("AutoPress.Storage.Entities.LanguageEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<long?>("IconId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("LanguageCode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("LanguageName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<long?>("ParentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Priority")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IconId");
+
+                    b.HasIndex("LanguageCode")
+                        .IsUnique();
+
+                    b.HasIndex("ParentId");
+
+                    b.ToTable("languages", (string)null);
+                });
+
+            modelBuilder.Entity("AutoPress.Storage.Entities.LanguageValueEntity", b =>
+                {
+                    b.Property<long>("LanguageId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("LanguageId", "Key");
+
+                    b.ToTable("language_values", (string)null);
+                });
+
             modelBuilder.Entity("AutoPress.Storage.Entities.MediaFileEntity", b =>
                 {
                     b.Property<long>("Id")
@@ -696,6 +773,34 @@ namespace AutoPress.Storage.Migrations
                     b.Navigation("Parent");
                 });
 
+            modelBuilder.Entity("AutoPress.Storage.Entities.LanguageEntity", b =>
+                {
+                    b.HasOne("AutoPress.Storage.Entities.MediaFileEntity", "Icon")
+                        .WithMany()
+                        .HasForeignKey("IconId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("AutoPress.Storage.Entities.LanguageEntity", "Parent")
+                        .WithMany()
+                        .HasForeignKey("ParentId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Icon");
+
+                    b.Navigation("Parent");
+                });
+
+            modelBuilder.Entity("AutoPress.Storage.Entities.LanguageValueEntity", b =>
+                {
+                    b.HasOne("AutoPress.Storage.Entities.LanguageEntity", "Language")
+                        .WithMany("Values")
+                        .HasForeignKey("LanguageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Language");
+                });
+
             modelBuilder.Entity("AutoPress.Storage.Entities.PageEntity", b =>
                 {
                     b.HasOne("AutoPress.Storage.Entities.MediaFileEntity", "FeaturedImage")
@@ -821,6 +926,11 @@ namespace AutoPress.Storage.Migrations
             modelBuilder.Entity("AutoPress.Storage.Entities.CategoryEntity", b =>
                 {
                     b.Navigation("Posts");
+                });
+
+            modelBuilder.Entity("AutoPress.Storage.Entities.LanguageEntity", b =>
+                {
+                    b.Navigation("Values");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.PostEntity", b =>

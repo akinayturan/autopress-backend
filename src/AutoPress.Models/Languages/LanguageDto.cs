@@ -32,6 +32,8 @@ public sealed record LanguageDto
 
 public sealed record FileReferenceDto
 {
+    public long Id { get; init; }
+
     [JsonPropertyName("access_url")]
     public required string AccessUrl { get; init; }
 }

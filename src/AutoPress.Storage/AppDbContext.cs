@@ -12,6 +12,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<TagEntity> Tags => Set<TagEntity>();
     public DbSet<UserEntity> Users => Set<UserEntity>();
     public DbSet<TokenEntity> Tokens => Set<TokenEntity>();
+    public DbSet<LanguageEntity> Languages => Set<LanguageEntity>();
+    public DbSet<LanguageValueEntity> LanguageValues => Set<LanguageValueEntity>();
     public DbSet<PromptEntity> Prompts => Set<PromptEntity>();
     public DbSet<PromptInputEntity> PromptInputs => Set<PromptInputEntity>();
     public DbSet<PromptPostEntity> PromptPosts => Set<PromptPostEntity>();
@@ -146,6 +148,34 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             token.HasOne(x => x.User)
                 .WithMany()
                 .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<LanguageEntity>(language =>
+        {
+            language.ToTable("languages");
+            language.HasIndex(x => x.LanguageCode).IsUnique();
+            language.Property(x => x.Name).HasMaxLength(255);
+            language.Property(x => x.LanguageName).HasMaxLength(255);
+            language.Property(x => x.LanguageCode).HasMaxLength(16);
+            language.HasOne(x => x.Icon)
+                .WithMany()
+                .HasForeignKey(x => x.IconId)
+                .OnDelete(DeleteBehavior.SetNull);
+            language.HasOne(x => x.Parent)
+                .WithMany()
+                .HasForeignKey(x => x.ParentId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<LanguageValueEntity>(languageValue =>
+        {
+            languageValue.ToTable("language_values");
+            languageValue.HasKey(x => new { x.LanguageId, x.Key });
+            languageValue.Property(x => x.Key).HasMaxLength(255);
+            languageValue.HasOne(x => x.Language)
+                .WithMany(x => x.Values)
+                .HasForeignKey(x => x.LanguageId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
