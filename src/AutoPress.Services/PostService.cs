@@ -14,6 +14,8 @@ public sealed class PostService(AppDbContext db)
         string? tag = null,
         bool publishedOnly = false,
         string? postType = null,
+        PostStatus? status = null,
+        DateOnly? publishedDate = null,
         bool includeContent = true,
         int? take = null,
         CancellationToken cancellationToken = default)
@@ -41,6 +43,21 @@ public sealed class PostService(AppDbContext db)
         if (!string.IsNullOrWhiteSpace(postType))
         {
             query = query.Where(post => post.PostType == postType);
+        }
+
+        if (status is not null)
+        {
+            query = query.Where(post => post.Status == status);
+        }
+
+        if (publishedDate is not null)
+        {
+            var start = new DateTimeOffset(publishedDate.Value.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+            var end = start.AddDays(1);
+            query = query.Where(post =>
+                post.PublishedAt != null &&
+                post.PublishedAt >= start &&
+                post.PublishedAt < end);
         }
 
         IQueryable<PostEntity> ordered = query

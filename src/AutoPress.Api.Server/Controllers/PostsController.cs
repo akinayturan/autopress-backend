@@ -18,11 +18,13 @@ public sealed class PostsController(PostService posts) : ControllerBase
         [FromQuery] string? tag,
         [FromQuery] bool publishedOnly,
         [FromQuery] string? postType,
+        [FromQuery] PostStatus? status,
+        [FromQuery] DateOnly? publishedDate,
         [FromQuery] bool includeContent,
         [FromQuery] int? take,
         CancellationToken cancellationToken)
     {
-        var data = await posts.ListAsync(category, tag, publishedOnly, postType, includeContent, take, cancellationToken);
+        var data = await posts.ListAsync(category, tag, publishedOnly, postType, status, publishedDate, includeContent, take, cancellationToken);
         return this.Paginate(data);
     }
 
