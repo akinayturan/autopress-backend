@@ -1,14 +1,17 @@
 using AutoPress.Models.Pages;
 using AutoPress.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AutoPress.Api.Server.Controllers;
 
 [ApiController]
+[Authorize(Roles = "Admin")]
 [Route("api/pages")]
 public sealed class PagesController(PageService pages) : ControllerBase
 {
     [HttpGet]
+    [AllowAnonymous]
     public Task<List<PageDto>> List(
         [FromQuery] bool publishedOnly,
         [FromQuery] bool includeContent,
@@ -16,6 +19,7 @@ public sealed class PagesController(PageService pages) : ControllerBase
         => pages.ListAsync(publishedOnly, includeContent, cancellationToken);
 
     [HttpGet("{slug}")]
+    [AllowAnonymous]
     public async Task<ActionResult<PageDto>> Get(string slug, CancellationToken cancellationToken)
     {
         var page = await pages.FindBySlugAsync(slug, cancellationToken);

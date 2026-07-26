@@ -16,3 +16,4 @@ src/prompts_publish_wp.csv
 src/files/*
 src/uploads/*
 !src/uploads/.gitkeep
+artifacts/

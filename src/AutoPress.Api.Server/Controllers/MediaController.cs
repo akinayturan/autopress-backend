@@ -1,10 +1,12 @@
 using AutoPress.Models.Media;
 using AutoPress.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AutoPress.Api.Server.Controllers;
 
 [ApiController]
+[Authorize(Roles = "Admin")]
 [Route("api/media")]
 public sealed class MediaController(MediaService media) : ControllerBase
 {

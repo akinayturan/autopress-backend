@@ -1,15 +1,18 @@
 using AutoPress.Models.Posts;
 using AutoPress.Api.Server.Utils;
 using AutoPress.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AutoPress.Api.Server.Controllers;
 
 [ApiController]
+[Authorize(Roles = "Admin")]
 [Route("api/posts")]
 public sealed class PostsController(PostService posts) : ControllerBase
 {
     [HttpGet]
+    [AllowAnonymous]
     public async Task<Pagination<PostDto>> List(
         [FromQuery] string? category,
         [FromQuery] string? tag,
@@ -24,6 +27,7 @@ public sealed class PostsController(PostService posts) : ControllerBase
     }
 
     [HttpGet("count")]
+    [AllowAnonymous]
     public async Task<PostCountDto> Count(
         [FromQuery] bool publishedOnly,
         [FromQuery] string? postType,
@@ -37,18 +41,21 @@ public sealed class PostsController(PostService posts) : ControllerBase
         };
 
     [HttpGet("recent")]
+    [AllowAnonymous]
     public Task<List<PostDto>> Recent(
         [FromQuery] int take,
         CancellationToken cancellationToken)
         => posts.RecentAsync(take <= 0 ? 5 : take, cancellationToken);
 
     [HttpGet("archives")]
+    [AllowAnonymous]
     public Task<List<PostArchiveDto>> Archives(
         [FromQuery] int take,
         CancellationToken cancellationToken)
         => posts.ArchivesAsync(take <= 0 ? 12 : take, cancellationToken);
 
     [HttpGet("{slug}/adjacent")]
+    [AllowAnonymous]
     public async Task<ActionResult<AdjacentPostsDto>> Adjacent(
         string slug,
         CancellationToken cancellationToken)
@@ -58,6 +65,7 @@ public sealed class PostsController(PostService posts) : ControllerBase
     }
 
     [HttpGet("{id:long}")]
+    [AllowAnonymous]
     public async Task<ActionResult<PostDto>> Get(long id, CancellationToken cancellationToken)
     {
         var post = await posts.FindByIdAsync(id, cancellationToken);
@@ -65,6 +73,7 @@ public sealed class PostsController(PostService posts) : ControllerBase
     }
 
     [HttpGet("{slug}")]
+    [AllowAnonymous]
     public async Task<ActionResult<PostDto>> Get(string slug, CancellationToken cancellationToken)
     {
         var post = await posts.FindBySlugAsync(slug, cancellationToken: cancellationToken);

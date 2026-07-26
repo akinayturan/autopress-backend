@@ -1,11 +1,13 @@
 using AutoPress.Api.Server.Utils;
 using AutoPress.Models.PromptInputs;
 using AutoPress.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AutoPress.Api.Server.Controllers;
 
 [ApiController]
+[Authorize(Roles = "Admin")]
 [Route("api/prompt-inputs")]
 public sealed class PromptInputsController(PromptInputService promptInputs) : ControllerBase
 {

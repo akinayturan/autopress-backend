@@ -1,11 +1,13 @@
 using AutoPress.Api.Server.Utils;
 using AutoPress.Models.Prompts;
 using AutoPress.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AutoPress.Api.Server.Controllers;
 
 [ApiController]
+[Authorize(Roles = "Admin")]
 [Route("api/prompts")]
 public sealed class PromptsController(PromptService prompts) : ControllerBase
 {

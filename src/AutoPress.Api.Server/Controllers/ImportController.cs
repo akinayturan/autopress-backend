@@ -1,10 +1,12 @@
 using AutoPress.Models.Imports;
 using AutoPress.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace AutoPress.Api.Server.Controllers;
 
 [ApiController]
+[Authorize(Roles = "Admin")]
 [Route("api/import")]
 public sealed class ImportController(WordPressImportService importer) : ControllerBase
 {
