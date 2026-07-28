@@ -7,39 +7,46 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AutoPress.Services;
 
-public sealed class PageService(AppDbContext db)
+public sealed class PageService(AppDbContext db, WebsiteService websites)
 {
-    public Task<List<PageDto>> ListAsync(
+    public async Task<List<PageDto>> ListAsync(
         bool publishedOnly = false,
         bool includeContent = false,
+        long? websiteId = null,
         CancellationToken cancellationToken = default)
     {
-        var query = db.Pages.AsNoTracking();
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        var query = db.Pages.AsNoTracking().Where(page => page.WebsiteId == resolvedWebsiteId);
 
         if (publishedOnly)
         {
             query = query.Where(page => page.Status == PostStatus.Published && page.NoIndex == false);
         }
 
-        return query
+        return await query
             .OrderBy(page => page.Title)
             .ToPageDtos(includeContent)
             .ToListAsync(cancellationToken);
     }
 
-    public Task<PageDto?> FindBySlugAsync(string slug, CancellationToken cancellationToken = default)
-        => db.Pages
+    public async Task<PageDto?> FindBySlugAsync(string slug, long? websiteId = null, CancellationToken cancellationToken = default)
+    {
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        return await db.Pages
             .AsNoTracking()
-            .Where(page => page.Slug == NormalizeSlug(slug))
+            .Where(page => page.WebsiteId == resolvedWebsiteId && page.Slug == NormalizeSlug(slug))
             .ToPageDtos()
             .SingleOrDefaultAsync(cancellationToken);
+    }
 
     public async Task<PageDto> CreateAsync(
         UpsertPageRequest request,
         CancellationToken cancellationToken = default)
     {
+        var websiteId = await websites.ResolveIdAsync(request.WebsiteId, cancellationToken);
         var page = new PageEntity
         {
+            WebsiteId = websiteId,
             CreatedAt = DateTimeOffset.UtcNow,
             Title = request.Title.Trim(),
             TitleTr = request.TitleTr?.Trim(),
@@ -79,6 +86,11 @@ public sealed class PageService(AppDbContext db)
         if (page is null)
         {
             return null;
+        }
+
+        if (request.WebsiteId is not null)
+        {
+            page.WebsiteId = await websites.ResolveIdAsync(request.WebsiteId, cancellationToken);
         }
 
         page.Title = request.Title.Trim();

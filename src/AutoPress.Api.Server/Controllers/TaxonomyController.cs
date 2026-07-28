@@ -9,10 +9,10 @@ namespace AutoPress.Api.Server.Controllers;
 public sealed class TaxonomyController(TaxonomyService taxonomy) : ControllerBase
 {
     [HttpGet("categories")]
-    public Task<List<CategoryDto>> Categories(CancellationToken cancellationToken)
-        => taxonomy.ListCategoriesAsync(cancellationToken);
+    public Task<List<CategoryDto>> Categories([FromQuery] long? websiteId, CancellationToken cancellationToken)
+        => taxonomy.ListCategoriesAsync(websiteId, cancellationToken);
 
     [HttpGet("tags")]
-    public Task<List<TagDto>> Tags(CancellationToken cancellationToken)
-        => taxonomy.ListTagsAsync(cancellationToken);
+    public Task<List<TagDto>> Tags([FromQuery] long? websiteId, CancellationToken cancellationToken)
+        => taxonomy.ListTagsAsync(websiteId, cancellationToken);
 }

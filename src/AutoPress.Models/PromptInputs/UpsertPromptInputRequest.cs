@@ -2,6 +2,7 @@ namespace AutoPress.Models.PromptInputs;
 
 public sealed record UpsertPromptInputRequest
 {
+    public long? WebsiteId { get; init; }
     public DateOnly PromptDate { get; init; }
     public TimeOnly? PromptTime { get; init; }
     public int PromptOrder { get; init; }

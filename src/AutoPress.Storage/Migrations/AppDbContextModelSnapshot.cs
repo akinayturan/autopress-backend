@@ -47,6 +47,9 @@ namespace AutoPress.Storage.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<long>("WebsiteId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("WordPressId")
                         .HasColumnType("bigint");
 
@@ -54,10 +57,10 @@ namespace AutoPress.Storage.Migrations
 
                     b.HasIndex("ParentId");
 
-                    b.HasIndex("Slug")
+                    b.HasIndex("WebsiteId", "Slug")
                         .IsUnique();
 
-                    b.HasIndex("WordPressId")
+                    b.HasIndex("WebsiteId", "WordPressId")
                         .IsUnique();
 
                     b.ToTable("categories", (string)null);
@@ -178,6 +181,9 @@ namespace AutoPress.Storage.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<long>("WebsiteId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("WordPressId")
                         .HasColumnType("bigint");
 
@@ -186,7 +192,7 @@ namespace AutoPress.Storage.Migrations
                     b.HasIndex("StoragePath")
                         .IsUnique();
 
-                    b.HasIndex("WordPressId")
+                    b.HasIndex("WebsiteId", "WordPressId")
                         .IsUnique();
 
                     b.ToTable("media_files", (string)null);
@@ -271,6 +277,9 @@ namespace AutoPress.Storage.Migrations
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("WebsiteId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("WordPressId")
                         .HasColumnType("bigint");
 
@@ -278,10 +287,10 @@ namespace AutoPress.Storage.Migrations
 
                     b.HasIndex("FeaturedImageId");
 
-                    b.HasIndex("Slug")
+                    b.HasIndex("WebsiteId", "Slug")
                         .IsUnique();
 
-                    b.HasIndex("WordPressId")
+                    b.HasIndex("WebsiteId", "WordPressId")
                         .IsUnique();
 
                     b.ToTable("pages", (string)null);
@@ -387,6 +396,9 @@ namespace AutoPress.Storage.Migrations
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("WebsiteId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("WordPressId")
                         .HasColumnType("bigint");
 
@@ -394,10 +406,10 @@ namespace AutoPress.Storage.Migrations
 
                     b.HasIndex("FeaturedImageId");
 
-                    b.HasIndex("Slug")
+                    b.HasIndex("WebsiteId", "Slug")
                         .IsUnique();
 
-                    b.HasIndex("WordPressId")
+                    b.HasIndex("WebsiteId", "WordPressId")
                         .IsUnique();
 
                     b.ToTable("posts", (string)null);
@@ -453,9 +465,12 @@ namespace AutoPress.Storage.Migrations
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("WebsiteId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
-                    b.HasIndex("Key")
+                    b.HasIndex("WebsiteId", "Key")
                         .IsUnique();
 
                     b.ToTable("prompts", (string)null);
@@ -518,6 +533,9 @@ namespace AutoPress.Storage.Migrations
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("WebsiteId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
@@ -526,7 +544,7 @@ namespace AutoPress.Storage.Migrations
 
                     b.HasIndex("PromptId");
 
-                    b.HasIndex("PromptDate", "PromptOrder")
+                    b.HasIndex("WebsiteId", "PromptDate", "PromptOrder")
                         .IsUnique();
 
                     b.ToTable("prompt_inputs", (string)null);
@@ -567,6 +585,9 @@ namespace AutoPress.Storage.Migrations
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("WebsiteId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("WordPressPostId")
                         .HasColumnType("bigint");
 
@@ -577,7 +598,68 @@ namespace AutoPress.Storage.Migrations
                     b.HasIndex("PromptInputId")
                         .IsUnique();
 
+                    b.HasIndex("WebsiteId");
+
                     b.ToTable("prompt_posts", (string)null);
+                });
+
+            modelBuilder.Entity("AutoPress.Storage.Entities.SeoMetadataEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("CanonicalPath")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<long>("EntityId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("EntityType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<long?>("ImageMediaFileId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("LanguageCode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Robots")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("WebsiteId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ImageMediaFileId");
+
+                    b.HasIndex("WebsiteId", "EntityType", "EntityId", "LanguageCode")
+                        .IsUnique();
+
+                    b.ToTable("seo_metadata", (string)null);
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.SocialPublicationEntity", b =>
@@ -642,7 +724,12 @@ namespace AutoPress.Storage.Migrations
                     b.Property<DateTimeOffset?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<long>("WebsiteId")
+                        .HasColumnType("bigint");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("WebsiteId");
 
                     b.HasIndex("PromptInputId", "Platform")
                         .IsUnique();
@@ -672,15 +759,18 @@ namespace AutoPress.Storage.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
+                    b.Property<long>("WebsiteId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("WordPressId")
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Slug")
+                    b.HasIndex("WebsiteId", "Slug")
                         .IsUnique();
 
-                    b.HasIndex("WordPressId")
+                    b.HasIndex("WebsiteId", "WordPressId")
                         .IsUnique();
 
                     b.ToTable("tags", (string)null);
@@ -763,6 +853,78 @@ namespace AutoPress.Storage.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("AutoPress.Storage.Entities.WebsiteEntity", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DefaultLanguageCode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<string>("Domain")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("GoogleAnalyticsId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<string>("GoogleSiteVerification")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean");
+
+                    b.Property<long?>("LogoMediaFileId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("YandexVerification")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Domain")
+                        .IsUnique();
+
+                    b.HasIndex("IsDefault")
+                        .IsUnique()
+                        .HasFilter("\"IsDefault\" = TRUE");
+
+                    b.HasIndex("LogoMediaFileId");
+
+                    b.HasIndex("Slug")
+                        .IsUnique();
+
+                    b.ToTable("websites", (string)null);
+                });
+
             modelBuilder.Entity("AutoPress.Storage.Entities.CategoryEntity", b =>
                 {
                     b.HasOne("AutoPress.Storage.Entities.CategoryEntity", "Parent")
@@ -770,7 +932,15 @@ namespace AutoPress.Storage.Migrations
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("AutoPress.Storage.Entities.WebsiteEntity", "Website")
+                        .WithMany()
+                        .HasForeignKey("WebsiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Parent");
+
+                    b.Navigation("Website");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.LanguageEntity", b =>
@@ -801,6 +971,17 @@ namespace AutoPress.Storage.Migrations
                     b.Navigation("Language");
                 });
 
+            modelBuilder.Entity("AutoPress.Storage.Entities.MediaFileEntity", b =>
+                {
+                    b.HasOne("AutoPress.Storage.Entities.WebsiteEntity", "Website")
+                        .WithMany()
+                        .HasForeignKey("WebsiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Website");
+                });
+
             modelBuilder.Entity("AutoPress.Storage.Entities.PageEntity", b =>
                 {
                     b.HasOne("AutoPress.Storage.Entities.MediaFileEntity", "FeaturedImage")
@@ -808,7 +989,15 @@ namespace AutoPress.Storage.Migrations
                         .HasForeignKey("FeaturedImageId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("AutoPress.Storage.Entities.WebsiteEntity", "Website")
+                        .WithMany()
+                        .HasForeignKey("WebsiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("FeaturedImage");
+
+                    b.Navigation("Website");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.PostCategoryEntity", b =>
@@ -837,7 +1026,15 @@ namespace AutoPress.Storage.Migrations
                         .HasForeignKey("FeaturedImageId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("AutoPress.Storage.Entities.WebsiteEntity", "Website")
+                        .WithMany()
+                        .HasForeignKey("WebsiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("FeaturedImage");
+
+                    b.Navigation("Website");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.PostTagEntity", b =>
@@ -859,6 +1056,17 @@ namespace AutoPress.Storage.Migrations
                     b.Navigation("Tag");
                 });
 
+            modelBuilder.Entity("AutoPress.Storage.Entities.PromptEntity", b =>
+                {
+                    b.HasOne("AutoPress.Storage.Entities.WebsiteEntity", "Website")
+                        .WithMany()
+                        .HasForeignKey("WebsiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Website");
+                });
+
             modelBuilder.Entity("AutoPress.Storage.Entities.PromptInputEntity", b =>
                 {
                     b.HasOne("AutoPress.Storage.Entities.CategoryEntity", "Category")
@@ -876,11 +1084,19 @@ namespace AutoPress.Storage.Migrations
                         .HasForeignKey("PromptId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("AutoPress.Storage.Entities.WebsiteEntity", "Website")
+                        .WithMany()
+                        .HasForeignKey("WebsiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Category");
 
                     b.Navigation("MediaFile");
 
                     b.Navigation("Prompt");
+
+                    b.Navigation("Website");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.PromptPostEntity", b =>
@@ -896,9 +1112,35 @@ namespace AutoPress.Storage.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("AutoPress.Storage.Entities.WebsiteEntity", "Website")
+                        .WithMany()
+                        .HasForeignKey("WebsiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("Post");
 
                     b.Navigation("PromptInput");
+
+                    b.Navigation("Website");
+                });
+
+            modelBuilder.Entity("AutoPress.Storage.Entities.SeoMetadataEntity", b =>
+                {
+                    b.HasOne("AutoPress.Storage.Entities.MediaFileEntity", "ImageMediaFile")
+                        .WithMany()
+                        .HasForeignKey("ImageMediaFileId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("AutoPress.Storage.Entities.WebsiteEntity", "Website")
+                        .WithMany()
+                        .HasForeignKey("WebsiteId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ImageMediaFile");
+
+                    b.Navigation("Website");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.SocialPublicationEntity", b =>
@@ -909,7 +1151,26 @@ namespace AutoPress.Storage.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("AutoPress.Storage.Entities.WebsiteEntity", "Website")
+                        .WithMany()
+                        .HasForeignKey("WebsiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.Navigation("PromptInput");
+
+                    b.Navigation("Website");
+                });
+
+            modelBuilder.Entity("AutoPress.Storage.Entities.TagEntity", b =>
+                {
+                    b.HasOne("AutoPress.Storage.Entities.WebsiteEntity", "Website")
+                        .WithMany()
+                        .HasForeignKey("WebsiteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Website");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.TokenEntity", b =>
@@ -921,6 +1182,16 @@ namespace AutoPress.Storage.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("AutoPress.Storage.Entities.WebsiteEntity", b =>
+                {
+                    b.HasOne("AutoPress.Storage.Entities.MediaFileEntity", "LogoMediaFile")
+                        .WithMany()
+                        .HasForeignKey("LogoMediaFileId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("LogoMediaFile");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.CategoryEntity", b =>

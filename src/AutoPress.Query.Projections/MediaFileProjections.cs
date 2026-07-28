@@ -9,6 +9,7 @@ public static class MediaFileProjections
         => query.Select(file => new MediaFileDto
         {
             Id = file.Id,
+            WebsiteId = file.WebsiteId,
             WordPressId = file.WordPressId,
             FileName = file.FileName,
             StoragePath = file.StoragePath,

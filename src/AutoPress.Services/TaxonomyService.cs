@@ -7,21 +7,29 @@ using System.Text.RegularExpressions;
 
 namespace AutoPress.Services;
 
-public sealed class TaxonomyService(AppDbContext db)
+public sealed class TaxonomyService(AppDbContext db, WebsiteService websites)
 {
-    public Task<List<CategoryDto>> ListCategoriesAsync(CancellationToken cancellationToken = default)
-        => db.Categories
+    public async Task<List<CategoryDto>> ListCategoriesAsync(long? websiteId = null, CancellationToken cancellationToken = default)
+    {
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        return await db.Categories
             .AsNoTracking()
+            .Where(category => category.WebsiteId == resolvedWebsiteId)
             .OrderBy(category => category.Name)
             .ToCategoryDtos()
             .ToListAsync(cancellationToken);
+    }
 
-    public Task<List<TagDto>> ListTagsAsync(CancellationToken cancellationToken = default)
-        => db.Tags
+    public async Task<List<TagDto>> ListTagsAsync(long? websiteId = null, CancellationToken cancellationToken = default)
+    {
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        return await db.Tags
             .AsNoTracking()
+            .Where(tag => tag.WebsiteId == resolvedWebsiteId)
             .OrderBy(tag => tag.Name)
             .ToTagDtos()
             .ToListAsync(cancellationToken);
+    }
 
     public Task<CategoryDto?> FindCategoryAsync(long id, CancellationToken cancellationToken = default)
         => db.Categories
@@ -43,6 +51,7 @@ public sealed class TaxonomyService(AppDbContext db)
     {
         var category = new CategoryEntity
         {
+            WebsiteId = await websites.ResolveIdAsync(request.WebsiteId, cancellationToken),
             Name = NormalizeRequired(request.Name, "Name"),
             Slug = NormalizeSlug(request.Slug, request.Name),
             Description = NormalizeOptional(request.Description),
@@ -97,6 +106,7 @@ public sealed class TaxonomyService(AppDbContext db)
     {
         var tag = new TagEntity
         {
+            WebsiteId = await websites.ResolveIdAsync(request.WebsiteId, cancellationToken),
             Name = NormalizeRequired(request.Name, "Name"),
             Slug = NormalizeSlug(request.Slug, request.Name),
             Description = NormalizeOptional(request.Description)

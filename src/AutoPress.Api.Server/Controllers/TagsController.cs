@@ -13,9 +13,9 @@ public sealed class TagsController(TaxonomyService taxonomy) : ControllerBase
 {
     [HttpGet]
     [AllowAnonymous]
-    public async Task<Pagination<TagDto>> List(CancellationToken cancellationToken)
+    public async Task<Pagination<TagDto>> List([FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var data = await taxonomy.ListTagsAsync(cancellationToken);
+        var data = await taxonomy.ListTagsAsync(websiteId, cancellationToken);
         return this.Paginate(data);
     }
 

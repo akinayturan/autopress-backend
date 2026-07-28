@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AutoPress.Services;
 
-public sealed class MediaService(AppDbContext db, IFileStorage fileStorage)
+public sealed class MediaService(AppDbContext db, IFileStorage fileStorage, WebsiteService websites)
 {
     public async Task<MediaFileDto> UploadAsync(
         Stream stream,
@@ -14,11 +14,13 @@ public sealed class MediaService(AppDbContext db, IFileStorage fileStorage)
         string contentType,
         string? altText,
         DateTimeOffset? storageDate = null,
+        long? websiteId = null,
         CancellationToken cancellationToken = default)
     {
         var stored = await fileStorage.SaveAsync(stream, fileName, contentType, storageDate, cancellationToken);
         var entity = new MediaFileEntity
         {
+            WebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken),
             FileName = stored.FileName,
             StoragePath = stored.StoragePath,
             PublicUrl = stored.PublicUrl,

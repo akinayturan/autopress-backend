@@ -5,6 +5,8 @@ namespace AutoPress.Storage;
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
+    public DbSet<WebsiteEntity> Websites => Set<WebsiteEntity>();
+    public DbSet<SeoMetadataEntity> SeoMetadata => Set<SeoMetadataEntity>();
     public DbSet<PostEntity> Posts => Set<PostEntity>();
     public DbSet<PageEntity> Pages => Set<PageEntity>();
     public DbSet<MediaFileEntity> MediaFiles => Set<MediaFileEntity>();
@@ -21,11 +23,50 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<WebsiteEntity>(website =>
+        {
+            website.ToTable("websites");
+            website.HasIndex(x => x.Slug).IsUnique();
+            website.HasIndex(x => x.Domain).IsUnique();
+            website.HasIndex(x => x.IsDefault).HasFilter("\"IsDefault\" = TRUE").IsUnique();
+            website.Property(x => x.Name).HasMaxLength(255);
+            website.Property(x => x.Slug).HasMaxLength(128);
+            website.Property(x => x.Domain).HasMaxLength(255);
+            website.Property(x => x.DefaultLanguageCode).HasMaxLength(16);
+            website.Property(x => x.GoogleAnalyticsId).HasMaxLength(128);
+            website.Property(x => x.GoogleSiteVerification).HasMaxLength(255);
+            website.Property(x => x.YandexVerification).HasMaxLength(255);
+            website.HasOne(x => x.LogoMediaFile)
+                .WithMany()
+                .HasForeignKey(x => x.LogoMediaFileId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<SeoMetadataEntity>(metadata =>
+        {
+            metadata.ToTable("seo_metadata");
+            metadata.HasIndex(x => new { x.WebsiteId, x.EntityType, x.EntityId, x.LanguageCode }).IsUnique();
+            metadata.Property(x => x.EntityType).HasMaxLength(32);
+            metadata.Property(x => x.LanguageCode).HasMaxLength(16);
+            metadata.Property(x => x.Title).HasMaxLength(300);
+            metadata.Property(x => x.Description).HasMaxLength(500);
+            metadata.Property(x => x.CanonicalPath).HasMaxLength(2_000);
+            metadata.Property(x => x.Robots).HasMaxLength(128);
+            metadata.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.Cascade);
+            metadata.HasOne(x => x.ImageMediaFile)
+                .WithMany()
+                .HasForeignKey(x => x.ImageMediaFileId)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
         modelBuilder.Entity<PostEntity>(post =>
         {
             post.ToTable("posts");
-            post.HasIndex(x => x.Slug).IsUnique();
-            post.HasIndex(x => x.WordPressId).IsUnique();
+            post.HasIndex(x => new { x.WebsiteId, x.Slug }).IsUnique();
+            post.HasIndex(x => new { x.WebsiteId, x.WordPressId }).IsUnique();
             post.Property(x => x.PostType).HasMaxLength(32);
             post.Property(x => x.Title).HasMaxLength(1_000);
             post.Property(x => x.TitleTr).HasMaxLength(1_000);
@@ -42,13 +83,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany()
                 .HasForeignKey(x => x.FeaturedImageId)
                 .OnDelete(DeleteBehavior.SetNull);
+            post.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PageEntity>(page =>
         {
             page.ToTable("pages");
-            page.HasIndex(x => x.Slug).IsUnique();
-            page.HasIndex(x => x.WordPressId).IsUnique();
+            page.HasIndex(x => new { x.WebsiteId, x.Slug }).IsUnique();
+            page.HasIndex(x => new { x.WebsiteId, x.WordPressId }).IsUnique();
             page.Property(x => x.Title).HasMaxLength(1_000);
             page.Property(x => x.TitleTr).HasMaxLength(1_000);
             page.Property(x => x.TitleEn).HasMaxLength(1_000);
@@ -63,25 +108,33 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany()
                 .HasForeignKey(x => x.FeaturedImageId)
                 .OnDelete(DeleteBehavior.SetNull);
+            page.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<MediaFileEntity>(file =>
         {
             file.ToTable("media_files");
             file.HasIndex(x => x.StoragePath).IsUnique();
-            file.HasIndex(x => x.WordPressId).IsUnique();
+            file.HasIndex(x => new { x.WebsiteId, x.WordPressId }).IsUnique();
             file.Property(x => x.FileName).HasMaxLength(255);
             file.Property(x => x.StoragePath).HasMaxLength(1_000);
             file.Property(x => x.PublicUrl).HasMaxLength(2_000);
             file.Property(x => x.ContentType).HasMaxLength(255);
             file.Property(x => x.AltText).HasMaxLength(500);
+            file.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<CategoryEntity>(category =>
         {
             category.ToTable("categories");
-            category.HasIndex(x => x.Slug).IsUnique();
-            category.HasIndex(x => x.WordPressId).IsUnique();
+            category.HasIndex(x => new { x.WebsiteId, x.Slug }).IsUnique();
+            category.HasIndex(x => new { x.WebsiteId, x.WordPressId }).IsUnique();
             category.Property(x => x.Name).HasMaxLength(255);
             category.Property(x => x.Slug).HasMaxLength(255);
             category.Property(x => x.Description).HasMaxLength(1_000);
@@ -89,16 +142,24 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany()
                 .HasForeignKey(x => x.ParentId)
                 .OnDelete(DeleteBehavior.SetNull);
+            category.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<TagEntity>(tag =>
         {
             tag.ToTable("tags");
-            tag.HasIndex(x => x.Slug).IsUnique();
-            tag.HasIndex(x => x.WordPressId).IsUnique();
+            tag.HasIndex(x => new { x.WebsiteId, x.Slug }).IsUnique();
+            tag.HasIndex(x => new { x.WebsiteId, x.WordPressId }).IsUnique();
             tag.Property(x => x.Name).HasMaxLength(255);
             tag.Property(x => x.Slug).HasMaxLength(255);
             tag.Property(x => x.Description).HasMaxLength(1_000);
+            tag.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PostCategoryEntity>(postCategory =>
@@ -182,16 +243,20 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<PromptEntity>(prompt =>
         {
             prompt.ToTable("prompts");
-            prompt.HasIndex(x => x.Key).IsUnique();
+            prompt.HasIndex(x => new { x.WebsiteId, x.Key }).IsUnique();
             prompt.Property(x => x.Name).HasMaxLength(255);
             prompt.Property(x => x.Key).HasMaxLength(255);
             prompt.Property(x => x.Description).HasMaxLength(1_000);
+            prompt.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PromptInputEntity>(promptInput =>
         {
             promptInput.ToTable("prompt_inputs");
-            promptInput.HasIndex(x => new { x.PromptDate, x.PromptOrder }).IsUnique();
+            promptInput.HasIndex(x => new { x.WebsiteId, x.PromptDate, x.PromptOrder }).IsUnique();
             promptInput.Property(x => x.TopicTitle).HasMaxLength(1_000);
             promptInput.Property(x => x.TemplateFilePath).HasMaxLength(1_000);
             promptInput.Property(x => x.ArticleFilePath).HasMaxLength(1_000);
@@ -209,6 +274,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany(x => x.PromptInputs)
                 .HasForeignKey(x => x.PromptId)
                 .OnDelete(DeleteBehavior.SetNull);
+            promptInput.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PromptPostEntity>(promptPost =>
@@ -226,6 +295,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany()
                 .HasForeignKey(x => x.PostId)
                 .OnDelete(DeleteBehavior.SetNull);
+            promptPost.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<SocialPublicationEntity>(socialPublication =>
@@ -247,6 +320,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany(x => x.SocialPublications)
                 .HasForeignKey(x => x.PromptInputId)
                 .OnDelete(DeleteBehavior.Cascade);
+            socialPublication.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

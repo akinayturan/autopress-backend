@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 public sealed record MediaFileDto
 {
     public long Id { get; init; }
+    public long WebsiteId { get; init; }
     public long? WordPressId { get; init; }
     public required string FileName { get; init; }
     public required string StoragePath { get; init; }

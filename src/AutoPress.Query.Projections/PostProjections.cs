@@ -9,6 +9,7 @@ public static class PostProjections
         => query.Select(post => new PostDto
         {
             Id = post.Id,
+            WebsiteId = post.WebsiteId,
             WordPressId = post.WordPressId,
             PostType = post.PostType,
             Title = post.Title,
@@ -31,6 +32,7 @@ public static class PostProjections
             FeaturedImage = post.FeaturedImage == null ? null : new()
             {
                 Id = post.FeaturedImage.Id,
+                WebsiteId = post.FeaturedImage.WebsiteId,
                 WordPressId = post.FeaturedImage.WordPressId,
                 FileName = post.FeaturedImage.FileName,
                 StoragePath = post.FeaturedImage.StoragePath,
@@ -45,6 +47,7 @@ public static class PostProjections
                 .Select(category => new AutoPress.Models.Taxonomy.CategoryDto
                 {
                     Id = category.Category.Id,
+                    WebsiteId = category.Category.WebsiteId,
                     WordPressId = category.Category.WordPressId,
                     Name = category.Category.Name,
                     Slug = category.Category.Slug,
@@ -57,6 +60,7 @@ public static class PostProjections
                 .Select(tag => new AutoPress.Models.Taxonomy.TagDto
                 {
                     Id = tag.Tag.Id,
+                    WebsiteId = tag.Tag.WebsiteId,
                     WordPressId = tag.Tag.WordPressId,
                     Name = tag.Tag.Name,
                     Slug = tag.Tag.Slug,

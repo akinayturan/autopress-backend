@@ -8,6 +8,9 @@ public sealed class PageEntity
     [Key]
     public long Id { get; set; }
 
+    public long WebsiteId { get; set; }
+    public WebsiteEntity Website { get; set; } = null!;
+
     public long? WordPressId { get; set; }
     public required string Title { get; set; }
     public string? TitleTr { get; set; }

@@ -7,9 +7,9 @@ using System.Text.RegularExpressions;
 
 namespace AutoPress.Services;
 
-public sealed class PostService(AppDbContext db)
+public sealed class PostService(AppDbContext db, WebsiteService websites)
 {
-    public Task<List<PostDto>> ListAsync(
+    public async Task<List<PostDto>> ListAsync(
         string? category = null,
         string? tag = null,
         bool publishedOnly = false,
@@ -18,9 +18,11 @@ public sealed class PostService(AppDbContext db)
         DateOnly? publishedDate = null,
         bool includeContent = true,
         int? take = null,
+        long? websiteId = null,
         CancellationToken cancellationToken = default)
     {
-        var query = db.Posts.AsNoTracking();
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        var query = db.Posts.AsNoTracking().Where(post => post.WebsiteId == resolvedWebsiteId);
 
         if (publishedOnly)
         {
@@ -69,21 +71,23 @@ public sealed class PostService(AppDbContext db)
             ordered = ordered.Take(Math.Min(take.Value, 200));
         }
 
-        return ordered
+        return await ordered
             .ToPostDtos(includeContent)
             .ToListAsync(cancellationToken);
     }
 
-    public Task<int> CountAsync(
+    public async Task<int> CountAsync(
         bool publishedOnly = true,
         string postType = "post",
+        long? websiteId = null,
         CancellationToken cancellationToken = default)
-        => BuildPostQuery(publishedOnly, postType).CountAsync(cancellationToken);
+        => await BuildPostQuery(await websites.ResolveIdAsync(websiteId, cancellationToken), publishedOnly, postType).CountAsync(cancellationToken);
 
-    public Task<List<PostDto>> RecentAsync(
+    public async Task<List<PostDto>> RecentAsync(
         int take = 5,
+        long? websiteId = null,
         CancellationToken cancellationToken = default)
-        => BuildPostQuery(publishedOnly: true, postType: "post")
+        => await BuildPostQuery(await websites.ResolveIdAsync(websiteId, cancellationToken), publishedOnly: true, postType: "post")
             .OrderByDescending(post => post.PublishedAt ?? post.CreatedAt)
             .Take(Math.Clamp(take, 1, 20))
             .ToPostDtos(includeContent: false)
@@ -91,10 +95,12 @@ public sealed class PostService(AppDbContext db)
 
     public async Task<AdjacentPostsDto?> AdjacentAsync(
         string slug,
+        long? websiteId = null,
         CancellationToken cancellationToken = default)
     {
         var normalizedSlug = NormalizeSlug(slug);
-        var current = await BuildPostQuery(publishedOnly: true, postType: "post")
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        var current = await BuildPostQuery(resolvedWebsiteId, publishedOnly: true, postType: "post")
             .Where(post => post.Slug == normalizedSlug)
             .Select(post => new { post.Id })
             .SingleOrDefaultAsync(cancellationToken);
@@ -104,13 +110,13 @@ public sealed class PostService(AppDbContext db)
             return null;
         }
 
-        var previous = await BuildPostQuery(publishedOnly: true, postType: "post")
+        var previous = await BuildPostQuery(resolvedWebsiteId, publishedOnly: true, postType: "post")
             .Where(post => post.Id < current.Id)
             .OrderByDescending(post => post.Id)
             .Take(1)
             .ToPostDtos(includeContent: false)
             .SingleOrDefaultAsync(cancellationToken);
-        var next = await BuildPostQuery(publishedOnly: true, postType: "post")
+        var next = await BuildPostQuery(resolvedWebsiteId, publishedOnly: true, postType: "post")
             .Where(post => post.Id > current.Id)
             .OrderBy(post => post.Id)
             .Take(1)
@@ -126,9 +132,11 @@ public sealed class PostService(AppDbContext db)
 
     public async Task<List<PostArchiveDto>> ArchivesAsync(
         int take = 12,
+        long? websiteId = null,
         CancellationToken cancellationToken = default)
     {
-        var publishedDates = await BuildPostQuery(publishedOnly: true, postType: "post")
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        var publishedDates = await BuildPostQuery(resolvedWebsiteId, publishedOnly: true, postType: "post")
             .Where(post => post.PublishedAt != null)
             .Select(post => post.PublishedAt!.Value)
             .ToListAsync(cancellationToken);
@@ -148,15 +156,18 @@ public sealed class PostService(AppDbContext db)
             .ToList();
     }
 
-    public Task<PostDto?> FindBySlugAsync(
+    public async Task<PostDto?> FindBySlugAsync(
         string slug,
         string postType = "post",
+        long? websiteId = null,
         CancellationToken cancellationToken = default)
     {
         var now = DateTimeOffset.UtcNow;
-        return db.Posts
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        return await db.Posts
             .AsNoTracking()
             .Where(post =>
+                post.WebsiteId == resolvedWebsiteId &&
                 post.PostType == postType &&
                 post.Slug == NormalizeSlug(slug) &&
                 (post.Status == PostStatus.Published ||
@@ -165,19 +176,24 @@ public sealed class PostService(AppDbContext db)
             .SingleOrDefaultAsync(cancellationToken);
     }
 
-    public Task<PostDto?> FindByIdAsync(long id, CancellationToken cancellationToken = default)
-        => db.Posts
+    public async Task<PostDto?> FindByIdAsync(long id, long? websiteId = null, CancellationToken cancellationToken = default)
+    {
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        return await db.Posts
             .AsNoTracking()
-            .Where(post => post.Id == id)
+            .Where(post => post.Id == id && post.WebsiteId == resolvedWebsiteId)
             .ToPostDtos()
             .SingleOrDefaultAsync(cancellationToken);
+    }
 
     public async Task<PostDto> CreateAsync(
         UpsertPostRequest request,
         CancellationToken cancellationToken = default)
     {
+        var websiteId = await websites.ResolveIdAsync(request.WebsiteId, cancellationToken);
         var post = new PostEntity
         {
+            WebsiteId = websiteId,
             CreatedAt = DateTimeOffset.UtcNow,
             PostType = string.IsNullOrWhiteSpace(request.PostType) ? "post" : request.PostType.Trim(),
             Title = request.Title.Trim(),
@@ -224,6 +240,11 @@ public sealed class PostService(AppDbContext db)
             return null;
         }
 
+        if (request.WebsiteId is not null)
+        {
+            post.WebsiteId = await websites.ResolveIdAsync(request.WebsiteId, cancellationToken);
+        }
+
         post.Title = request.Title.Trim();
         post.TitleTr = ToTitleCase(request.TitleTr, "tr");
         post.TitleEn = ToTitleCase(request.TitleEn, "en");
@@ -256,9 +277,9 @@ public sealed class PostService(AppDbContext db)
     public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default)
         => await db.Posts.Where(post => post.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
 
-    private IQueryable<PostEntity> BuildPostQuery(bool publishedOnly, string? postType)
+    private IQueryable<PostEntity> BuildPostQuery(long websiteId, bool publishedOnly, string? postType)
     {
-        var query = db.Posts.AsNoTracking();
+        var query = db.Posts.AsNoTracking().Where(post => post.WebsiteId == websiteId);
 
         if (publishedOnly)
         {

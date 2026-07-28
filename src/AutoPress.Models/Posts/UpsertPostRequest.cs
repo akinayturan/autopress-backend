@@ -2,6 +2,7 @@ namespace AutoPress.Models.Posts;
 
 public sealed record UpsertPostRequest
 {
+    public long? WebsiteId { get; init; }
     public string PostType { get; init; } = "post";
     public required string Title { get; init; }
     public string? TitleTr { get; init; }

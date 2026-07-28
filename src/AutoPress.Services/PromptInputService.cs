@@ -6,16 +6,18 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AutoPress.Services;
 
-public sealed class PromptInputService(AppDbContext db)
+public sealed class PromptInputService(AppDbContext db, WebsiteService websites)
 {
-    public Task<List<PromptInputDto>> ListAsync(
+    public async Task<List<PromptInputDto>> ListAsync(
         string? status = null,
         DateOnly? promptDate = null,
+        long? websiteId = null,
         CancellationToken cancellationToken = default)
     {
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
         var query = db.PromptInputs
             .AsNoTracking()
-            .AsQueryable();
+            .Where(promptInput => promptInput.WebsiteId == resolvedWebsiteId);
 
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -28,19 +30,22 @@ public sealed class PromptInputService(AppDbContext db)
             query = query.Where(promptInput => promptInput.PromptDate == promptDate);
         }
 
-        return query
+        return await query
             .OrderByDescending(promptInput => promptInput.PromptDate)
             .ThenBy(promptInput => promptInput.PromptOrder)
             .ToPromptInputDtos()
             .ToListAsync(cancellationToken);
     }
 
-    public Task<PromptInputDto?> FindAsync(long id, CancellationToken cancellationToken = default)
-        => db.PromptInputs
+    public async Task<PromptInputDto?> FindAsync(long id, long? websiteId = null, CancellationToken cancellationToken = default)
+    {
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        return await db.PromptInputs
             .AsNoTracking()
-            .Where(promptInput => promptInput.Id == id)
+            .Where(promptInput => promptInput.Id == id && promptInput.WebsiteId == resolvedWebsiteId)
             .ToPromptInputDtos()
             .SingleOrDefaultAsync(cancellationToken);
+    }
 
     public async Task<ResolvedPromptInputDto?> ResolvePromptAsync(long id, CancellationToken cancellationToken = default)
     {
@@ -57,7 +62,7 @@ public sealed class PromptInputService(AppDbContext db)
 
         var prompt = promptInput.Prompt ?? await db.Prompts
             .AsNoTracking()
-            .Where(x => x.IsActive)
+            .Where(x => x.WebsiteId == promptInput.WebsiteId && x.IsActive)
             .OrderBy(x => x.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -110,7 +115,7 @@ public sealed class PromptInputService(AppDbContext db)
         promptInput.UpdatedAt = DateTimeOffset.UtcNow;
 
         await db.SaveChangesAsync(cancellationToken);
-        return await FindAsync(id, cancellationToken);
+        return await FindAsync(id, promptInput.WebsiteId, cancellationToken);
     }
 
     public async Task<PromptInputDto?> LinkPostAsync(
@@ -130,6 +135,7 @@ public sealed class PromptInputService(AppDbContext db)
         var promptPost = promptInput.PromptPost ?? new PromptPostEntity
         {
             PromptInputId = id,
+            WebsiteId = promptInput.WebsiteId,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
@@ -146,7 +152,7 @@ public sealed class PromptInputService(AppDbContext db)
         }
 
         await db.SaveChangesAsync(cancellationToken);
-        return await FindAsync(id, cancellationToken);
+        return await FindAsync(id, promptInput.WebsiteId, cancellationToken);
     }
 
     private static string NormalizeRequired(string value, string field)

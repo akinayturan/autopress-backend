@@ -9,6 +9,7 @@ public static class PageProjections
         => query.Select(page => new PageDto
         {
             Id = page.Id,
+            WebsiteId = page.WebsiteId,
             WordPressId = page.WordPressId,
             Title = page.Title,
             TitleTr = page.TitleTr,
@@ -30,6 +31,7 @@ public static class PageProjections
             FeaturedImage = page.FeaturedImage == null ? null : new()
             {
                 Id = page.FeaturedImage.Id,
+                WebsiteId = page.FeaturedImage.WebsiteId,
                 WordPressId = page.FeaturedImage.WordPressId,
                 FileName = page.FeaturedImage.FileName,
                 StoragePath = page.FeaturedImage.StoragePath,

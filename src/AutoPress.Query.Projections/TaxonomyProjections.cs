@@ -9,6 +9,7 @@ public static class TaxonomyProjections
         => query.Select(category => new CategoryDto
         {
             Id = category.Id,
+            WebsiteId = category.WebsiteId,
             WordPressId = category.WordPressId,
             Name = category.Name,
             Slug = category.Slug,
@@ -20,6 +21,7 @@ public static class TaxonomyProjections
         => query.Select(tag => new TagDto
         {
             Id = tag.Id,
+            WebsiteId = tag.WebsiteId,
             WordPressId = tag.WordPressId,
             Name = tag.Name,
             Slug = tag.Slug,

@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AutoPress.Services;
 
-public sealed partial class WordPressImportService(HttpClient http, AppDbContext db)
+public sealed partial class WordPressImportService(HttpClient http, AppDbContext db, WebsiteService websites)
 {
     public async Task<WordPressImportResult> ImportAsync(
         Uri baseUri,
@@ -18,9 +18,10 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         CancellationToken cancellationToken = default)
     {
         http.BaseAddress = baseUri;
+        var websiteId = await websites.ResolveIdAsync(null, cancellationToken);
 
-        var importedCategories = await ImportCategoriesAsync(perPage, cancellationToken);
-        var importedTags = await ImportTagsAsync(perPage, cancellationToken);
+        var importedCategories = await ImportCategoriesAsync(websiteId, perPage, cancellationToken);
+        var importedTags = await ImportTagsAsync(websiteId, perPage, cancellationToken);
         var result = new WordPressImportResult
         {
             ImportedCategories = importedCategories,
@@ -41,7 +42,7 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
 
             foreach (var wpPost in posts)
             {
-                var mediaImported = await UpsertPostAsync(wpPost, cancellationToken);
+                var mediaImported = await UpsertPostAsync(websiteId, wpPost, cancellationToken);
                 result = result with
                 {
                     ImportedPosts = result.ImportedPosts + 1,
@@ -55,7 +56,7 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         return result;
     }
 
-    private async Task<int> ImportCategoriesAsync(int perPage, CancellationToken cancellationToken)
+    private async Task<int> ImportCategoriesAsync(long websiteId, int perPage, CancellationToken cancellationToken)
     {
         var imported = 0;
         var page = 1;
@@ -73,8 +74,8 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
 
             foreach (var item in categories)
             {
-                var category = await db.Categories.SingleOrDefaultAsync(x => x.WordPressId == item.Id, cancellationToken)
-                    ?? new CategoryEntity { WordPressId = item.Id, Name = item.Name, Slug = item.Slug };
+                var category = await db.Categories.SingleOrDefaultAsync(x => x.WebsiteId == websiteId && x.WordPressId == item.Id, cancellationToken)
+                    ?? new CategoryEntity { WebsiteId = websiteId, WordPressId = item.Id, Name = item.Name, Slug = item.Slug };
 
                 category.Name = item.Name;
                 category.Slug = NormalizeSlug(item.Slug);
@@ -93,7 +94,7 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         }
     }
 
-    private async Task<int> ImportTagsAsync(int perPage, CancellationToken cancellationToken)
+    private async Task<int> ImportTagsAsync(long websiteId, int perPage, CancellationToken cancellationToken)
     {
         var imported = 0;
         var page = 1;
@@ -111,8 +112,8 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
 
             foreach (var item in tags)
             {
-                var tag = await db.Tags.SingleOrDefaultAsync(x => x.WordPressId == item.Id, cancellationToken)
-                    ?? new TagEntity { WordPressId = item.Id, Name = item.Name, Slug = item.Slug };
+                var tag = await db.Tags.SingleOrDefaultAsync(x => x.WebsiteId == websiteId && x.WordPressId == item.Id, cancellationToken)
+                    ?? new TagEntity { WebsiteId = websiteId, WordPressId = item.Id, Name = item.Name, Slug = item.Slug };
 
                 tag.Name = item.Name;
                 tag.Slug = NormalizeSlug(item.Slug);
@@ -131,7 +132,7 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         }
     }
 
-    private async Task<int> UpsertPostAsync(WpPost wpPost, CancellationToken cancellationToken)
+    private async Task<int> UpsertPostAsync(long websiteId, WpPost wpPost, CancellationToken cancellationToken)
     {
         var title = TrimTo(Rendered(wpPost.Title), 1_000);
         var content = Rendered(wpPost.Content);
@@ -140,9 +141,10 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         var post = await db.Posts
             .Include(x => x.Categories)
             .Include(x => x.Tags)
-            .SingleOrDefaultAsync(x => x.WordPressId == wpPost.Id, cancellationToken)
+            .SingleOrDefaultAsync(x => x.WebsiteId == websiteId && x.WordPressId == wpPost.Id, cancellationToken)
             ?? new PostEntity
             {
+                WebsiteId = websiteId,
                 WordPressId = wpPost.Id,
                 CreatedAt = ToUtc(wpPost.DateGmt) ?? DateTimeOffset.UtcNow,
                 PostType = "post",
@@ -170,21 +172,21 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         post.SeoDescription = TrimTo(StripHtml(Rendered(wpPost.Excerpt)), 500);
         post.UpdatedAt = DateTimeOffset.UtcNow;
 
-        var mediaImported = await UpsertFeaturedMediaAsync(post, wpPost, cancellationToken);
+        var mediaImported = await UpsertFeaturedMediaAsync(websiteId, post, wpPost, cancellationToken);
 
         if (post.Id == 0)
         {
             db.Posts.Add(post);
         }
 
-        await SyncCategoriesAsync(post, wpPost.Categories, cancellationToken);
-        await SyncTagsAsync(post, wpPost.Tags, cancellationToken);
+        await SyncCategoriesAsync(websiteId, post, wpPost.Categories, cancellationToken);
+        await SyncTagsAsync(websiteId, post, wpPost.Tags, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         return mediaImported;
     }
 
-    private async Task<int> UpsertFeaturedMediaAsync(PostEntity post, WpPost wpPost, CancellationToken cancellationToken)
+    private async Task<int> UpsertFeaturedMediaAsync(long websiteId, PostEntity post, WpPost wpPost, CancellationToken cancellationToken)
     {
         var featured = wpPost.Embedded?.FeaturedMedia?.FirstOrDefault();
         if (featured is null)
@@ -193,9 +195,10 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
             return 0;
         }
 
-        var media = await db.MediaFiles.SingleOrDefaultAsync(x => x.WordPressId == featured.Id, cancellationToken)
+        var media = await db.MediaFiles.SingleOrDefaultAsync(x => x.WebsiteId == websiteId && x.WordPressId == featured.Id, cancellationToken)
             ?? new MediaFileEntity
             {
+                WebsiteId = websiteId,
                 WordPressId = featured.Id,
                 FileName = Path.GetFileName(new Uri(featured.SourceUrl).LocalPath),
                 StoragePath = featured.SourceUrl,
@@ -220,10 +223,10 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         return 1;
     }
 
-    private async Task SyncCategoriesAsync(PostEntity post, IReadOnlyList<long> wordPressIds, CancellationToken cancellationToken)
+    private async Task SyncCategoriesAsync(long websiteId, PostEntity post, IReadOnlyList<long> wordPressIds, CancellationToken cancellationToken)
     {
         var ids = await db.Categories
-            .Where(category => category.WordPressId != null && wordPressIds.Contains(category.WordPressId.Value))
+            .Where(category => category.WebsiteId == websiteId && category.WordPressId != null && wordPressIds.Contains(category.WordPressId.Value))
             .Select(category => category.Id)
             .ToListAsync(cancellationToken);
 
@@ -237,10 +240,10 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         }
     }
 
-    private async Task SyncTagsAsync(PostEntity post, IReadOnlyList<long> wordPressIds, CancellationToken cancellationToken)
+    private async Task SyncTagsAsync(long websiteId, PostEntity post, IReadOnlyList<long> wordPressIds, CancellationToken cancellationToken)
     {
         var ids = await db.Tags
-            .Where(tag => tag.WordPressId != null && wordPressIds.Contains(tag.WordPressId.Value))
+            .Where(tag => tag.WebsiteId == websiteId && tag.WordPressId != null && wordPressIds.Contains(tag.WordPressId.Value))
             .Select(tag => tag.Id)
             .ToListAsync(cancellationToken);
 

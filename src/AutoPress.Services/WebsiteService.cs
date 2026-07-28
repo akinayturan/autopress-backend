@@ -1,0 +1,209 @@
+using System.Text.RegularExpressions;
+using AutoPress.Models.Websites;
+using AutoPress.Query.Projections;
+using AutoPress.Storage;
+using AutoPress.Storage.Entities;
+using Microsoft.EntityFrameworkCore;
+
+namespace AutoPress.Services;
+
+public sealed class WebsiteService(AppDbContext db)
+{
+    public Task<List<WebsiteDto>> ListAsync(CancellationToken cancellationToken = default)
+        => db.Websites
+            .AsNoTracking()
+            .OrderByDescending(website => website.IsDefault)
+            .ThenBy(website => website.Name)
+            .ToWebsiteDtos()
+            .ToListAsync(cancellationToken);
+
+    public Task<WebsiteDto?> FindAsync(long id, CancellationToken cancellationToken = default)
+        => db.Websites
+            .AsNoTracking()
+            .Where(website => website.Id == id)
+            .ToWebsiteDtos()
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public Task<WebsiteDto?> FindBySlugAsync(string slug, CancellationToken cancellationToken = default)
+        => db.Websites
+            .AsNoTracking()
+            .Where(website => website.Slug == NormalizeSlug(slug))
+            .ToWebsiteDtos()
+            .SingleOrDefaultAsync(cancellationToken);
+
+    public async Task<long> ResolveIdAsync(long? websiteId, CancellationToken cancellationToken = default)
+    {
+        var query = db.Websites.AsNoTracking().Where(website => website.IsActive);
+        var resolvedId = websiteId is null
+            ? await query.Where(website => website.IsDefault).Select(website => (long?)website.Id).SingleOrDefaultAsync(cancellationToken)
+            : await query.Where(website => website.Id == websiteId).Select(website => (long?)website.Id).SingleOrDefaultAsync(cancellationToken);
+
+        return resolvedId ?? throw new ArgumentException(websiteId is null
+            ? "A default active website is required."
+            : "Website was not found or is inactive.");
+    }
+
+    public async Task<WebsiteDto> CreateAsync(UpsertWebsiteRequest request, CancellationToken cancellationToken = default)
+    {
+        if (request.LogoMediaFileId is not null)
+        {
+            throw new ArgumentException("Create the website before assigning a site-owned logo.");
+        }
+
+        if (request.IsDefault && !request.IsActive)
+        {
+            throw new ArgumentException("The default website must be active.");
+        }
+
+        var website = new WebsiteEntity
+        {
+            Name = NormalizeRequired(request.Name, "Name"),
+            Slug = NormalizeSlug(request.Slug),
+            Domain = NormalizeDomain(request.Domain),
+            DefaultLanguageCode = NormalizeLanguageCode(request.DefaultLanguageCode),
+            GoogleAnalyticsId = NormalizeOptional(request.GoogleAnalyticsId),
+            GoogleSiteVerification = NormalizeOptional(request.GoogleSiteVerification),
+            YandexVerification = NormalizeOptional(request.YandexVerification),
+            LogoMediaFileId = request.LogoMediaFileId,
+            IsActive = request.IsActive,
+            IsDefault = request.IsDefault,
+            CreatedAt = DateTimeOffset.UtcNow
+        };
+
+        await EnsureLogoBelongsToWebsiteAsync(website.LogoMediaFileId, null, cancellationToken);
+        await SetDefaultAsync(website, cancellationToken);
+        db.Websites.Add(website);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return await FindAsync(website.Id, cancellationToken)
+            ?? throw new InvalidOperationException("Website could not be loaded after create.");
+    }
+
+    public async Task<WebsiteDto?> UpdateAsync(long id, UpsertWebsiteRequest request, CancellationToken cancellationToken = default)
+    {
+        var website = await db.Websites.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (website is null)
+        {
+            return null;
+        }
+
+        website.Name = NormalizeRequired(request.Name, "Name");
+        website.Slug = NormalizeSlug(request.Slug);
+        website.Domain = NormalizeDomain(request.Domain);
+        website.DefaultLanguageCode = NormalizeLanguageCode(request.DefaultLanguageCode);
+        website.GoogleAnalyticsId = NormalizeOptional(request.GoogleAnalyticsId);
+        website.GoogleSiteVerification = NormalizeOptional(request.GoogleSiteVerification);
+        website.YandexVerification = NormalizeOptional(request.YandexVerification);
+        website.LogoMediaFileId = request.LogoMediaFileId;
+        website.IsActive = request.IsActive;
+        website.IsDefault = request.IsDefault;
+        website.UpdatedAt = DateTimeOffset.UtcNow;
+
+        if (website.IsDefault && !website.IsActive)
+        {
+            throw new ArgumentException("The default website must be active.");
+        }
+
+        await EnsureLogoBelongsToWebsiteAsync(website.LogoMediaFileId, website.Id, cancellationToken);
+        await SetDefaultAsync(website, cancellationToken);
+        await db.SaveChangesAsync(cancellationToken);
+
+        return await FindAsync(id, cancellationToken);
+    }
+
+    public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default)
+    {
+        var website = await db.Websites.SingleOrDefaultAsync(x => x.Id == id, cancellationToken);
+        if (website is null)
+        {
+            return false;
+        }
+
+        if (website.IsDefault)
+        {
+            throw new InvalidOperationException("The default website cannot be deleted.");
+        }
+
+        var hasContent = await db.Posts.AnyAsync(post => post.WebsiteId == id, cancellationToken)
+            || await db.Pages.AnyAsync(page => page.WebsiteId == id, cancellationToken)
+            || await db.MediaFiles.AnyAsync(media => media.WebsiteId == id, cancellationToken);
+        if (hasContent)
+        {
+            throw new InvalidOperationException("A website with content cannot be deleted.");
+        }
+
+        db.Websites.Remove(website);
+        await db.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    private async Task SetDefaultAsync(WebsiteEntity website, CancellationToken cancellationToken)
+    {
+        var hasDefault = await db.Websites.AnyAsync(item => item.IsDefault && item.Id != website.Id, cancellationToken);
+        if (!website.IsDefault && !hasDefault)
+        {
+            website.IsDefault = true;
+        }
+
+        if (website.IsDefault)
+        {
+            await db.Websites
+                .Where(item => item.IsDefault && item.Id != website.Id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.IsDefault, false), cancellationToken);
+        }
+    }
+
+    private async Task EnsureLogoBelongsToWebsiteAsync(long? mediaFileId, long? websiteId, CancellationToken cancellationToken)
+    {
+        if (mediaFileId is null || websiteId is null)
+        {
+            return;
+        }
+
+        var belongsToWebsite = await db.MediaFiles
+            .AnyAsync(media => media.Id == mediaFileId && media.WebsiteId == websiteId, cancellationToken);
+        if (!belongsToWebsite)
+        {
+            throw new ArgumentException("Logo media must belong to the website.");
+        }
+    }
+
+    private static string NormalizeRequired(string value, string field)
+    {
+        var normalized = value.Trim();
+        return string.IsNullOrWhiteSpace(normalized)
+            ? throw new ArgumentException($"{field} is required.")
+            : normalized;
+    }
+
+    private static string NormalizeSlug(string value)
+    {
+        var normalized = NormalizeRequired(value, "Slug").ToLowerInvariant();
+        normalized = Regex.Replace(normalized, @"[^a-z0-9]+", "-").Trim('-');
+        return string.IsNullOrWhiteSpace(normalized)
+            ? throw new ArgumentException("Slug is required.")
+            : normalized;
+    }
+
+    private static string NormalizeDomain(string value)
+    {
+        var normalized = NormalizeRequired(value, "Domain")
+            .Replace("https://", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Replace("http://", string.Empty, StringComparison.OrdinalIgnoreCase)
+            .Trim('/')
+            .ToLowerInvariant();
+
+        return normalized.Contains('/') || normalized.Contains(' ')
+            ? throw new ArgumentException("Domain must be a host name without a path.")
+            : normalized;
+    }
+
+    private static string NormalizeLanguageCode(string value)
+        => NormalizeRequired(value, "DefaultLanguageCode").ToLowerInvariant();
+
+    private static string? NormalizeOptional(string? value)
+    {
+        var normalized = value?.Trim();
+        return string.IsNullOrWhiteSpace(normalized) ? null : normalized;
+    }
+}

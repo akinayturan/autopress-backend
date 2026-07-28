@@ -7,6 +7,8 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddAutoPressServices(this IServiceCollection services)
         => services
+            .AddScoped<WebsiteService>()
+            .AddScoped<SeoMetadataService>()
             .AddScoped<PostService>()
             .AddScoped<PageService>()
             .AddScoped<ScheduledPostPublisherJob>()
@@ -17,5 +19,6 @@ public static class ServiceCollectionExtensions
             .AddScoped<TaxonomyService>()
             .AddScoped(serviceProvider => new WordPressImportService(
                 new HttpClient(),
-                serviceProvider.GetRequiredService<AppDbContext>()));
+                serviceProvider.GetRequiredService<AppDbContext>(),
+                serviceProvider.GetRequiredService<WebsiteService>()));
 }

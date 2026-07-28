@@ -16,6 +16,7 @@ public sealed class MediaController(MediaService media) : ControllerBase
         IFormFile file,
         [FromForm] string? altText,
         [FromForm] DateTimeOffset? folderDate,
+        [FromForm] long? websiteId,
         CancellationToken cancellationToken)
     {
         if (file.Length == 0)
@@ -30,6 +31,7 @@ public sealed class MediaController(MediaService media) : ControllerBase
             file.ContentType,
             altText,
             folderDate,
+            websiteId,
             cancellationToken);
 
         return Created(result.PublicUrl, result);

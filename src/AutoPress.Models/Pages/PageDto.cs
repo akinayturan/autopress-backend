@@ -6,6 +6,7 @@ using AutoPress.Models.Posts;
 public sealed record PageDto
 {
     public long Id { get; init; }
+    public long WebsiteId { get; init; }
     public long? WordPressId { get; init; }
     public required string Title { get; init; }
     public string? TitleTr { get; init; }

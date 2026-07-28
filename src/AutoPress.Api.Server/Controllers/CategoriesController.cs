@@ -13,9 +13,9 @@ public sealed class CategoriesController(TaxonomyService taxonomy) : ControllerB
 {
     [HttpGet]
     [AllowAnonymous]
-    public async Task<Pagination<CategoryDto>> List(CancellationToken cancellationToken)
+    public async Task<Pagination<CategoryDto>> List([FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var data = await taxonomy.ListCategoriesAsync(cancellationToken);
+        var data = await taxonomy.ListCategoriesAsync(websiteId, cancellationToken);
         return this.Paginate(data);
     }
 

@@ -22,9 +22,10 @@ public sealed class PostsController(PostService posts) : ControllerBase
         [FromQuery] DateOnly? publishedDate,
         [FromQuery] bool includeContent,
         [FromQuery] int? take,
+        [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
     {
-        var data = await posts.ListAsync(category, tag, publishedOnly, postType, status, publishedDate, includeContent, take, cancellationToken);
+        var data = await posts.ListAsync(category, tag, publishedOnly, postType, status, publishedDate, includeContent, take, websiteId, cancellationToken);
         return this.Paginate(data);
     }
 
@@ -33,52 +34,57 @@ public sealed class PostsController(PostService posts) : ControllerBase
     public async Task<PostCountDto> Count(
         [FromQuery] bool publishedOnly,
         [FromQuery] string? postType,
+        [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
         => new()
         {
             Count = await posts.CountAsync(
                 publishedOnly: publishedOnly,
                 postType: string.IsNullOrWhiteSpace(postType) ? "post" : postType,
-                cancellationToken)
+                websiteId: websiteId,
+                cancellationToken: cancellationToken)
         };
 
     [HttpGet("recent")]
     [AllowAnonymous]
     public Task<List<PostDto>> Recent(
         [FromQuery] int take,
+        [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
-        => posts.RecentAsync(take <= 0 ? 5 : take, cancellationToken);
+        => posts.RecentAsync(take <= 0 ? 5 : take, websiteId, cancellationToken);
 
     [HttpGet("archives")]
     [AllowAnonymous]
     public Task<List<PostArchiveDto>> Archives(
         [FromQuery] int take,
+        [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
-        => posts.ArchivesAsync(take <= 0 ? 12 : take, cancellationToken);
+        => posts.ArchivesAsync(take <= 0 ? 12 : take, websiteId, cancellationToken);
 
     [HttpGet("{slug}/adjacent")]
     [AllowAnonymous]
     public async Task<ActionResult<AdjacentPostsDto>> Adjacent(
         string slug,
+        [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
     {
-        var adjacent = await posts.AdjacentAsync(slug, cancellationToken);
+        var adjacent = await posts.AdjacentAsync(slug, websiteId, cancellationToken);
         return adjacent is null ? NotFound() : Ok(adjacent);
     }
 
     [HttpGet("{id:long}")]
     [AllowAnonymous]
-    public async Task<ActionResult<PostDto>> Get(long id, CancellationToken cancellationToken)
+    public async Task<ActionResult<PostDto>> Get(long id, [FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var post = await posts.FindByIdAsync(id, cancellationToken);
+        var post = await posts.FindByIdAsync(id, websiteId, cancellationToken);
         return post is null ? NotFound() : Ok(post);
     }
 
     [HttpGet("{slug}")]
     [AllowAnonymous]
-    public async Task<ActionResult<PostDto>> Get(string slug, CancellationToken cancellationToken)
+    public async Task<ActionResult<PostDto>> Get(string slug, [FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var post = await posts.FindBySlugAsync(slug, cancellationToken: cancellationToken);
+        var post = await posts.FindBySlugAsync(slug, websiteId: websiteId, cancellationToken: cancellationToken);
         return post is null ? NotFound() : Ok(post);
     }
 

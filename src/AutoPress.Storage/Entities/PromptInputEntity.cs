@@ -7,6 +7,9 @@ public sealed class PromptInputEntity
     [Key]
     public long Id { get; set; }
 
+    public long WebsiteId { get; set; }
+    public WebsiteEntity Website { get; set; } = null!;
+
     public DateOnly PromptDate { get; set; }
     public TimeOnly? PromptTime { get; set; }
     public int PromptOrder { get; set; }

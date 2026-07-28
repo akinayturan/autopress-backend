@@ -6,6 +6,7 @@ using AutoPress.Models.Taxonomy;
 public sealed record PostDto
 {
     public long Id { get; init; }
+    public long WebsiteId { get; init; }
     public long? WordPressId { get; init; }
     public string PostType { get; init; } = "post";
     public required string Title { get; init; }

@@ -15,16 +15,17 @@ public sealed class PromptInputsController(PromptInputService promptInputs) : Co
     public async Task<Pagination<PromptInputDto>> List(
         [FromQuery] string? status,
         [FromQuery] DateOnly? promptDate,
+        [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
     {
-        var data = await promptInputs.ListAsync(status, promptDate, cancellationToken);
+        var data = await promptInputs.ListAsync(status, promptDate, websiteId, cancellationToken);
         return this.Paginate(data);
     }
 
     [HttpGet("{id:long}")]
-    public async Task<ActionResult<PromptInputDto>> Get(long id, CancellationToken cancellationToken)
+    public async Task<ActionResult<PromptInputDto>> Get(long id, [FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var promptInput = await promptInputs.FindAsync(id, cancellationToken);
+        var promptInput = await promptInputs.FindAsync(id, websiteId, cancellationToken);
         return promptInput is null ? NotFound() : Ok(promptInput);
     }
 

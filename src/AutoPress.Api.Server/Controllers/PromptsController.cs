@@ -12,23 +12,23 @@ namespace AutoPress.Api.Server.Controllers;
 public sealed class PromptsController(PromptService prompts) : ControllerBase
 {
     [HttpGet]
-    public async Task<Pagination<PromptDto>> List(CancellationToken cancellationToken)
+    public async Task<Pagination<PromptDto>> List([FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var data = await prompts.ListAsync(cancellationToken);
+        var data = await prompts.ListAsync(websiteId, cancellationToken);
         return this.Paginate(data);
     }
 
     [HttpGet("active")]
-    public async Task<ActionResult<PromptDto>> Active(CancellationToken cancellationToken)
+    public async Task<ActionResult<PromptDto>> Active([FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var prompt = await prompts.FindActiveAsync(cancellationToken);
+        var prompt = await prompts.FindActiveAsync(websiteId, cancellationToken);
         return prompt is null ? NotFound() : Ok(prompt);
     }
 
     [HttpGet("{id:long}")]
-    public async Task<ActionResult<PromptDto>> Get(long id, CancellationToken cancellationToken)
+    public async Task<ActionResult<PromptDto>> Get(long id, [FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var prompt = await prompts.FindAsync(id, cancellationToken);
+        var prompt = await prompts.FindAsync(id, websiteId, cancellationToken);
         return prompt is null ? NotFound() : Ok(prompt);
     }
 

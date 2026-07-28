@@ -15,14 +15,15 @@ public sealed class PagesController(PageService pages) : ControllerBase
     public Task<List<PageDto>> List(
         [FromQuery] bool publishedOnly,
         [FromQuery] bool includeContent,
+        [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
-        => pages.ListAsync(publishedOnly, includeContent, cancellationToken);
+        => pages.ListAsync(publishedOnly, includeContent, websiteId, cancellationToken);
 
     [HttpGet("{slug}")]
     [AllowAnonymous]
-    public async Task<ActionResult<PageDto>> Get(string slug, CancellationToken cancellationToken)
+    public async Task<ActionResult<PageDto>> Get(string slug, [FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var page = await pages.FindBySlugAsync(slug, cancellationToken);
+        var page = await pages.FindBySlugAsync(slug, websiteId, cancellationToken);
         return page is null ? NotFound() : Ok(page);
     }
 

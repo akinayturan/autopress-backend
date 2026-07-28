@@ -9,6 +9,7 @@ public static class PromptProjections
         => query.Select(prompt => new PromptDto
         {
             Id = prompt.Id,
+            WebsiteId = prompt.WebsiteId,
             Name = prompt.Name,
             Key = prompt.Key,
             Description = prompt.Description,

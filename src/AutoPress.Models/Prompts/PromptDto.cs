@@ -3,6 +3,7 @@ namespace AutoPress.Models.Prompts;
 public sealed record PromptDto
 {
     public long Id { get; init; }
+    public long WebsiteId { get; init; }
     public required string Name { get; init; }
     public required string Key { get; init; }
     public string? Description { get; init; }
