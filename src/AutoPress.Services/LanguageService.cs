@@ -14,7 +14,19 @@ public sealed class LanguageService(AppDbContext db)
         new() { Key = "TITLE", Description = "Display label for title fields." },
         new() { Key = "CONTENT", Description = "Display label for content fields." },
         new() { Key = "STATUS", Description = "Display label for status fields." },
-        new() { Key = "PROMPT_CONTENT", Description = "Display label for prompt template content." }
+        new() { Key = "PROMPT_CONTENT", Description = "Display label for prompt template content." },
+        new() { Key = "PAGINATION", Description = "Accessible label for pagination navigation." },
+        new() { Key = "POSTS", Description = "Label for post collections and pagination totals." },
+        new() { Key = "FIRST", Description = "Label for the first pagination page." },
+        new() { Key = "PREVIOUS", Description = "Label for the previous pagination page." },
+        new() { Key = "NEXT", Description = "Label for the next pagination page." },
+        new() { Key = "LAST", Description = "Label for the last pagination page." },
+        new() { Key = "CATEGORIES", Description = "Label for category collections." },
+        new() { Key = "TAGS", Description = "Label for tag collections." },
+        new() { Key = "ARCHIVES", Description = "Label for archive collections." },
+        new() { Key = "SEARCH", Description = "Label for post search." },
+        new() { Key = "ALL_POSTS", Description = "Label for the complete post collection." },
+        new() { Key = "NO_POSTS", Description = "Empty-state label for post collections." }
     ];
 
     public async Task<List<LanguageDto>> ListAsync(CancellationToken cancellationToken = default)
