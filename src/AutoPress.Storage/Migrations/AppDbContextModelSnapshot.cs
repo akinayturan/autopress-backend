@@ -30,20 +30,35 @@ namespace AutoPress.Storage.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
-                    b.Property<string>("Description")
+                    b.Property<string>("ContentEn")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
+                    b.Property<string>("ContentPt")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<string>("ContentTr")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
 
                     b.Property<long?>("ParentId")
                         .HasColumnType("bigint");
 
                     b.Property<string>("Slug")
                         .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("TitleEn")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("TitlePt")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("TitleTr")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
 
@@ -119,6 +134,27 @@ namespace AutoPress.Storage.Migrations
                     b.ToTable("languages", (string)null);
                 });
 
+            modelBuilder.Entity("AutoPress.Storage.Entities.LanguageKeyEntity", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("language_keys", (string)null);
+                });
+
             modelBuilder.Entity("AutoPress.Storage.Entities.LanguageValueEntity", b =>
                 {
                     b.Property<long>("LanguageId")
@@ -139,6 +175,8 @@ namespace AutoPress.Storage.Migrations
                         .HasColumnType("text");
 
                     b.HasKey("LanguageId", "Key");
+
+                    b.HasIndex("Key");
 
                     b.ToTable("language_values", (string)null);
                 });
@@ -256,11 +294,6 @@ namespace AutoPress.Storage.Migrations
                         .IsRequired()
                         .HasMaxLength(32)
                         .HasColumnType("character varying(32)");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
 
                     b.Property<string>("TitleEn")
                         .HasMaxLength(1000)
@@ -962,6 +995,12 @@ namespace AutoPress.Storage.Migrations
 
             modelBuilder.Entity("AutoPress.Storage.Entities.LanguageValueEntity", b =>
                 {
+                    b.HasOne("AutoPress.Storage.Entities.LanguageKeyEntity", "LanguageKey")
+                        .WithMany()
+                        .HasForeignKey("Key")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("AutoPress.Storage.Entities.LanguageEntity", "Language")
                         .WithMany("Values")
                         .HasForeignKey("LanguageId")
@@ -969,6 +1008,8 @@ namespace AutoPress.Storage.Migrations
                         .IsRequired();
 
                     b.Navigation("Language");
+
+                    b.Navigation("LanguageKey");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.MediaFileEntity", b =>

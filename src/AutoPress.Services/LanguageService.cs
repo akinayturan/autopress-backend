@@ -8,27 +8,6 @@ namespace AutoPress.Services;
 
 public sealed class LanguageService(AppDbContext db)
 {
-    private static readonly List<LanguageKeyDto> Keys =
-    [
-        new() { Key = "NAME", Description = "Display label for name fields." },
-        new() { Key = "TITLE", Description = "Display label for title fields." },
-        new() { Key = "CONTENT", Description = "Display label for content fields." },
-        new() { Key = "STATUS", Description = "Display label for status fields." },
-        new() { Key = "PROMPT_CONTENT", Description = "Display label for prompt template content." },
-        new() { Key = "PAGINATION", Description = "Accessible label for pagination navigation." },
-        new() { Key = "POSTS", Description = "Label for post collections and pagination totals." },
-        new() { Key = "FIRST", Description = "Label for the first pagination page." },
-        new() { Key = "PREVIOUS", Description = "Label for the previous pagination page." },
-        new() { Key = "NEXT", Description = "Label for the next pagination page." },
-        new() { Key = "LAST", Description = "Label for the last pagination page." },
-        new() { Key = "CATEGORIES", Description = "Label for category collections." },
-        new() { Key = "TAGS", Description = "Label for tag collections." },
-        new() { Key = "ARCHIVES", Description = "Label for archive collections." },
-        new() { Key = "SEARCH", Description = "Label for post search." },
-        new() { Key = "ALL_POSTS", Description = "Label for the complete post collection." },
-        new() { Key = "NO_POSTS", Description = "Empty-state label for post collections." }
-    ];
-
     public async Task<List<LanguageDto>> ListAsync(CancellationToken cancellationToken = default)
     {
         return await db.Languages
@@ -61,9 +40,57 @@ public sealed class LanguageService(AppDbContext db)
     }
 
     public Task<List<LanguageKeyDto>> ListKeysAsync(CancellationToken cancellationToken = default)
+        => db.LanguageKeys
+            .AsNoTracking()
+            .OrderBy(languageKey => languageKey.Key)
+            .Select(languageKey => new LanguageKeyDto
+            {
+                Key = languageKey.Key,
+                Description = languageKey.Description
+            })
+            .ToListAsync(cancellationToken);
+
+    public async Task<LanguageMessagesResult?> GetMessagesAsync(long id, CancellationToken cancellationToken = default)
     {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(Keys);
+        var keys = await db.LanguageKeys
+            .AsNoTracking()
+            .Select(languageKey => languageKey.Key)
+            .ToListAsync(cancellationToken);
+        var messages = new Dictionary<string, string>(StringComparer.Ordinal);
+        var lastModified = DateTimeOffset.MinValue;
+        long? languageId = id;
+
+        while (languageId is not null)
+        {
+            var language = await db.Languages
+                .AsNoTracking()
+                .Include(item => item.Values)
+                .SingleOrDefaultAsync(item => item.Id == languageId, cancellationToken);
+            if (language is null)
+            {
+                return null;
+            }
+
+            lastModified = Max(lastModified, language.UpdatedAt ?? language.CreatedAt);
+            foreach (var value in language.Values)
+            {
+                messages.TryAdd(value.Key, value.Value);
+            }
+
+            if (messages.Count == keys.Count)
+            {
+                break;
+            }
+
+            languageId = language.ParentId;
+        }
+
+        foreach (var key in keys)
+        {
+            messages.TryAdd(key, string.Empty);
+        }
+
+        return new LanguageMessagesResult(messages, lastModified);
     }
 
     public async Task<LanguageDto> SaveAsync(long? id, LanguageDto request, CancellationToken cancellationToken = default)
@@ -99,6 +126,7 @@ public sealed class LanguageService(AppDbContext db)
         language.ParentId = request.Parent?.Id > 0 ? request.Parent.Id : null;
 
         await EnsureParentIsValidAsync(language.ParentId, id, cancellationToken);
+        await EnsureValueKeysExistAsync(request.Values, cancellationToken);
         SyncValues(language, request.Values ?? []);
 
         await db.SaveChangesAsync(cancellationToken);
@@ -167,6 +195,30 @@ public sealed class LanguageService(AppDbContext db)
         }
     }
 
+    private async Task EnsureValueKeysExistAsync(
+        Dictionary<string, string?>? values,
+        CancellationToken cancellationToken)
+    {
+        var requestedKeys = values?.Keys.Distinct(StringComparer.Ordinal).ToList() ?? [];
+        if (requestedKeys.Count == 0)
+        {
+            return;
+        }
+
+        var existingKeys = await db.LanguageKeys
+            .Where(languageKey => requestedKeys.Contains(languageKey.Key))
+            .Select(languageKey => languageKey.Key)
+            .ToListAsync(cancellationToken);
+        var unknownKeys = requestedKeys.Except(existingKeys, StringComparer.Ordinal).ToList();
+        if (unknownKeys.Count > 0)
+        {
+            throw new ArgumentException($"Unknown language keys: {string.Join(", ", unknownKeys)}.");
+        }
+    }
+
+    private static DateTimeOffset Max(DateTimeOffset left, DateTimeOffset right)
+        => left > right ? left : right;
+
     private static string NormalizeRequired(string? value, string field)
     {
         var normalized = value?.Trim();
@@ -181,3 +233,7 @@ public sealed class LanguageService(AppDbContext db)
     private static string NormalizeLanguageCode(string? value)
         => NormalizeRequired(value, "Language code").ToLowerInvariant();
 }
+
+public sealed record LanguageMessagesResult(
+    IReadOnlyDictionary<string, string> Messages,
+    DateTimeOffset LastModified);

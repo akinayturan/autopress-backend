@@ -11,7 +11,6 @@ public static class PageProjections
             Id = page.Id,
             WebsiteId = page.WebsiteId,
             WordPressId = page.WordPressId,
-            Title = page.Title,
             TitleTr = page.TitleTr,
             TitleEn = page.TitleEn,
             TitlePt = page.TitlePt,

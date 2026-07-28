@@ -5,7 +5,6 @@ using AutoPress.Models.Posts;
 public sealed record UpsertPageRequest
 {
     public long? WebsiteId { get; init; }
-    public required string Title { get; init; }
     public string? TitleTr { get; init; }
     public string? TitleEn { get; init; }
     public string? TitlePt { get; init; }

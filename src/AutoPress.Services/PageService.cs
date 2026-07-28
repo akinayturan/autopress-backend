@@ -24,7 +24,7 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
         }
 
         return await query
-            .OrderBy(page => page.Title)
+            .OrderBy(page => page.TitleEn ?? page.TitleTr ?? page.TitlePt)
             .ToPageDtos(includeContent)
             .ToListAsync(cancellationToken);
     }
@@ -48,10 +48,9 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
         {
             WebsiteId = websiteId,
             CreatedAt = DateTimeOffset.UtcNow,
-            Title = request.Title.Trim(),
-            TitleTr = request.TitleTr?.Trim(),
-            TitleEn = request.TitleEn?.Trim(),
-            TitlePt = request.TitlePt?.Trim(),
+            TitleTr = NormalizeOptional(request.TitleTr),
+            TitleEn = NormalizeOptional(request.TitleEn),
+            TitlePt = NormalizeOptional(request.TitlePt),
             Slug = NormalizeSlug(request.Slug),
             Content = request.Content,
             ContentTr = request.ContentTr,
@@ -67,6 +66,7 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
             FeaturedImageId = request.FeaturedImageId
         };
 
+        EnsureLocalizedTitle(page);
         db.Pages.Add(page);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -93,10 +93,9 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
             page.WebsiteId = await websites.ResolveIdAsync(request.WebsiteId, cancellationToken);
         }
 
-        page.Title = request.Title.Trim();
-        page.TitleTr = request.TitleTr?.Trim();
-        page.TitleEn = request.TitleEn?.Trim();
-        page.TitlePt = request.TitlePt?.Trim();
+        page.TitleTr = NormalizeOptional(request.TitleTr);
+        page.TitleEn = NormalizeOptional(request.TitleEn);
+        page.TitlePt = NormalizeOptional(request.TitlePt);
         page.Slug = NormalizeSlug(request.Slug);
         page.Content = request.Content;
         page.ContentTr = request.ContentTr;
@@ -112,6 +111,7 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
         page.FeaturedImageId = request.FeaturedImageId;
         page.UpdatedAt = DateTimeOffset.UtcNow;
 
+        EnsureLocalizedTitle(page);
         await db.SaveChangesAsync(cancellationToken);
 
         return await db.Pages.AsNoTracking()
@@ -143,5 +143,21 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
         }
 
         return normalized;
+    }
+
+    private static void EnsureLocalizedTitle(PageEntity page)
+    {
+        if (string.IsNullOrWhiteSpace(page.TitleEn) &&
+            string.IsNullOrWhiteSpace(page.TitleTr) &&
+            string.IsNullOrWhiteSpace(page.TitlePt))
+        {
+            throw new ArgumentException("At least one localized title is required.");
+        }
+    }
+
+    private static string? NormalizeOptional(string? value)
+    {
+        var normalized = value?.Trim();
+        return string.IsNullOrWhiteSpace(normalized) ? null : normalized;
     }
 }

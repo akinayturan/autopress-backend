@@ -75,11 +75,11 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
             foreach (var item in categories)
             {
                 var category = await db.Categories.SingleOrDefaultAsync(x => x.WebsiteId == websiteId && x.WordPressId == item.Id, cancellationToken)
-                    ?? new CategoryEntity { WebsiteId = websiteId, WordPressId = item.Id, Name = item.Name, Slug = item.Slug };
+                    ?? new CategoryEntity { WebsiteId = websiteId, WordPressId = item.Id, TitleEn = item.Name, Slug = item.Slug };
 
-                category.Name = item.Name;
+                category.TitleEn = item.Name;
                 category.Slug = NormalizeSlug(item.Slug);
-                category.Description = StripHtml(item.Description);
+                category.ContentEn = StripHtml(item.Description);
 
                 if (category.Id == 0)
                 {

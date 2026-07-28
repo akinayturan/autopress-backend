@@ -12,7 +12,6 @@ public sealed class PageEntity
     public WebsiteEntity Website { get; set; } = null!;
 
     public long? WordPressId { get; set; }
-    public required string Title { get; set; }
     public string? TitleTr { get; set; }
     public string? TitleEn { get; set; }
     public string? TitlePt { get; set; }

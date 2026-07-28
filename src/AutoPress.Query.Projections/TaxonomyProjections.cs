@@ -11,9 +11,13 @@ public static class TaxonomyProjections
             Id = category.Id,
             WebsiteId = category.WebsiteId,
             WordPressId = category.WordPressId,
-            Name = category.Name,
+            TitleTr = category.TitleTr,
+            TitleEn = category.TitleEn,
+            TitlePt = category.TitlePt,
             Slug = category.Slug,
-            Description = category.Description,
+            ContentTr = category.ContentTr,
+            ContentEn = category.ContentEn,
+            ContentPt = category.ContentPt,
             ParentId = category.ParentId
         });
 

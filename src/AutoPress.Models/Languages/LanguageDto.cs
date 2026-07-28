@@ -18,9 +18,6 @@ public sealed record LanguageDto
     public FileReferenceDto? Icon { get; init; }
     public LanguageDto? Parent { get; init; }
 
-    [JsonPropertyName("precompiled_json")]
-    public FileReferenceDto? PrecompiledJson { get; init; }
-
     [JsonPropertyName("created_at")]
     public DateTimeOffset? CreatedAt { get; init; }
 

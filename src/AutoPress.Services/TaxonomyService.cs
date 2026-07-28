@@ -15,7 +15,7 @@ public sealed class TaxonomyService(AppDbContext db, WebsiteService websites)
         return await db.Categories
             .AsNoTracking()
             .Where(category => category.WebsiteId == resolvedWebsiteId)
-            .OrderBy(category => category.Name)
+            .OrderBy(category => category.TitleEn ?? category.TitleTr ?? category.TitlePt)
             .ToCategoryDtos()
             .ToListAsync(cancellationToken);
     }
@@ -52,13 +52,18 @@ public sealed class TaxonomyService(AppDbContext db, WebsiteService websites)
         var category = new CategoryEntity
         {
             WebsiteId = await websites.ResolveIdAsync(request.WebsiteId, cancellationToken),
-            Name = NormalizeRequired(request.Name, "Name"),
-            Slug = NormalizeSlug(request.Slug, request.Name),
-            Description = NormalizeOptional(request.Description),
+            TitleTr = NormalizeOptional(request.TitleTr),
+            TitleEn = NormalizeOptional(request.TitleEn),
+            TitlePt = NormalizeOptional(request.TitlePt),
+            Slug = NormalizeSlug(request.Slug, CategoryTitle(request)),
+            ContentTr = NormalizeOptional(request.ContentTr),
+            ContentEn = NormalizeOptional(request.ContentEn),
+            ContentPt = NormalizeOptional(request.ContentPt),
             ParentId = request.ParentId
         };
 
-        await EnsureCategoryParentExistsAsync(category.ParentId, null, cancellationToken);
+        EnsureCategoryTitle(category);
+        await EnsureCategoryParentExistsAsync(category.ParentId, null, category.WebsiteId, cancellationToken);
 
         db.Categories.Add(category);
         await db.SaveChangesAsync(cancellationToken);
@@ -78,12 +83,17 @@ public sealed class TaxonomyService(AppDbContext db, WebsiteService websites)
             return null;
         }
 
-        category.Name = NormalizeRequired(request.Name, "Name");
-        category.Slug = NormalizeSlug(request.Slug, request.Name);
-        category.Description = NormalizeOptional(request.Description);
+        category.TitleTr = NormalizeOptional(request.TitleTr);
+        category.TitleEn = NormalizeOptional(request.TitleEn);
+        category.TitlePt = NormalizeOptional(request.TitlePt);
+        category.Slug = NormalizeSlug(request.Slug, CategoryTitle(request));
+        category.ContentTr = NormalizeOptional(request.ContentTr);
+        category.ContentEn = NormalizeOptional(request.ContentEn);
+        category.ContentPt = NormalizeOptional(request.ContentPt);
         category.ParentId = request.ParentId;
 
-        await EnsureCategoryParentExistsAsync(category.ParentId, id, cancellationToken);
+        EnsureCategoryTitle(category);
+        await EnsureCategoryParentExistsAsync(category.ParentId, id, category.WebsiteId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         return await FindCategoryAsync(category.Id, cancellationToken);
@@ -147,6 +157,7 @@ public sealed class TaxonomyService(AppDbContext db, WebsiteService websites)
     private async Task EnsureCategoryParentExistsAsync(
         long? parentId,
         long? categoryId,
+        long websiteId,
         CancellationToken cancellationToken)
     {
         if (parentId is null)
@@ -159,7 +170,7 @@ public sealed class TaxonomyService(AppDbContext db, WebsiteService websites)
             throw new ArgumentException("A category cannot be its own parent.");
         }
 
-        var exists = await db.Categories.AnyAsync(category => category.Id == parentId, cancellationToken);
+        var exists = await db.Categories.AnyAsync(category => category.Id == parentId && category.WebsiteId == websiteId, cancellationToken);
         if (!exists)
         {
             throw new ArgumentException("Parent category was not found.");
@@ -197,5 +208,18 @@ public sealed class TaxonomyService(AppDbContext db, WebsiteService websites)
     {
         var normalized = value?.Trim();
         return string.IsNullOrWhiteSpace(normalized) ? null : normalized;
+    }
+
+    private static string CategoryTitle(UpsertCategoryRequest request)
+        => request.TitleEn ?? request.TitleTr ?? request.TitlePt ?? string.Empty;
+
+    private static void EnsureCategoryTitle(CategoryEntity category)
+    {
+        if (string.IsNullOrWhiteSpace(category.TitleEn) &&
+            string.IsNullOrWhiteSpace(category.TitleTr) &&
+            string.IsNullOrWhiteSpace(category.TitlePt))
+        {
+            throw new ArgumentException("At least one localized category title is required.");
+        }
     }
 }

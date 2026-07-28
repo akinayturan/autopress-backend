@@ -17,6 +17,12 @@ var jwt = builder.Configuration["jwt"]
 
 builder.Services.AddProblemDetails();
 builder.Services.AddControllers();
+builder.Services.AddOutputCache(options =>
+{
+    options.AddPolicy("Languages", policy => policy
+        .Tag("languages")
+        .Expire(TimeSpan.FromDays(365)));
+});
 builder.Services.AddHealthChecks();
 builder.Services.AddAutoPressStorage(builder.Configuration);
 builder.Services
@@ -65,6 +71,7 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseCors();
+app.UseOutputCache();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -75,9 +82,8 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = fileStorage.RequestPath
 });
 
-if (app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))
+await using (var scope = app.Services.CreateAsyncScope())
 {
-    await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
 }

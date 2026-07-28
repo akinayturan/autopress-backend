@@ -71,7 +71,7 @@ public sealed class PromptInputService(AppDbContext db, WebsiteService websites)
             return null;
         }
 
-        var category = promptInput.Category?.Name ?? string.Empty;
+        var category = CategoryTitle(promptInput.Category);
         var topic = promptInput.TopicTitle ?? string.Empty;
 
         return new ResolvedPromptInputDto
@@ -83,11 +83,14 @@ public sealed class PromptInputService(AppDbContext db, WebsiteService websites)
             PromptDate = promptInput.PromptDate,
             PromptTime = promptInput.PromptTime,
             PromptOrder = promptInput.PromptOrder,
-            CategoryName = promptInput.Category?.Name,
+            CategoryName = category,
             TopicTitle = promptInput.TopicTitle,
             Content = ResolvePromptContent(prompt.Content, promptInput.PromptDate, category, topic)
         };
     }
+
+    private static string CategoryTitle(CategoryEntity? category)
+        => category?.TitleEn ?? category?.TitleTr ?? category?.TitlePt ?? string.Empty;
 
     public async Task<PromptInputDto?> UpdateAsync(
         long id,

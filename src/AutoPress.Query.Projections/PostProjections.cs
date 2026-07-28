@@ -43,15 +43,19 @@ public static class PostProjections
                 CreatedAt = post.FeaturedImage.CreatedAt
             },
             Categories = post.Categories
-                .OrderBy(category => category.Category.Name)
+                .OrderBy(category => category.Category.TitleEn ?? category.Category.TitleTr ?? category.Category.TitlePt)
                 .Select(category => new AutoPress.Models.Taxonomy.CategoryDto
                 {
                     Id = category.Category.Id,
                     WebsiteId = category.Category.WebsiteId,
                     WordPressId = category.Category.WordPressId,
-                    Name = category.Category.Name,
+                    TitleTr = category.Category.TitleTr,
+                    TitleEn = category.Category.TitleEn,
+                    TitlePt = category.Category.TitlePt,
                     Slug = category.Category.Slug,
-                    Description = category.Category.Description,
+                    ContentTr = category.Category.ContentTr,
+                    ContentEn = category.Category.ContentEn,
+                    ContentPt = category.Category.ContentPt,
                     ParentId = category.Category.ParentId
                 })
                 .ToList(),

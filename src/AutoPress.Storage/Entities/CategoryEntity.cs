@@ -11,9 +11,13 @@ public sealed class CategoryEntity
     public WebsiteEntity Website { get; set; } = null!;
 
     public long? WordPressId { get; set; }
-    public required string Name { get; set; }
+    public string? TitleTr { get; set; }
+    public string? TitleEn { get; set; }
+    public string? TitlePt { get; set; }
     public required string Slug { get; set; }
-    public string? Description { get; set; }
+    public string? ContentTr { get; set; }
+    public string? ContentEn { get; set; }
+    public string? ContentPt { get; set; }
     public long? ParentId { get; set; }
     public CategoryEntity? Parent { get; set; }
     public List<PostCategoryEntity> Posts { get; set; } = [];

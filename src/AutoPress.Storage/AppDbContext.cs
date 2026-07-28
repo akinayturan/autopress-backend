@@ -15,6 +15,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<UserEntity> Users => Set<UserEntity>();
     public DbSet<TokenEntity> Tokens => Set<TokenEntity>();
     public DbSet<LanguageEntity> Languages => Set<LanguageEntity>();
+    public DbSet<LanguageKeyEntity> LanguageKeys => Set<LanguageKeyEntity>();
     public DbSet<LanguageValueEntity> LanguageValues => Set<LanguageValueEntity>();
     public DbSet<PromptEntity> Prompts => Set<PromptEntity>();
     public DbSet<PromptInputEntity> PromptInputs => Set<PromptInputEntity>();
@@ -94,7 +95,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             page.ToTable("pages");
             page.HasIndex(x => new { x.WebsiteId, x.Slug }).IsUnique();
             page.HasIndex(x => new { x.WebsiteId, x.WordPressId }).IsUnique();
-            page.Property(x => x.Title).HasMaxLength(1_000);
             page.Property(x => x.TitleTr).HasMaxLength(1_000);
             page.Property(x => x.TitleEn).HasMaxLength(1_000);
             page.Property(x => x.TitlePt).HasMaxLength(1_000);
@@ -135,9 +135,13 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             category.ToTable("categories");
             category.HasIndex(x => new { x.WebsiteId, x.Slug }).IsUnique();
             category.HasIndex(x => new { x.WebsiteId, x.WordPressId }).IsUnique();
-            category.Property(x => x.Name).HasMaxLength(255);
+            category.Property(x => x.TitleTr).HasMaxLength(255);
+            category.Property(x => x.TitleEn).HasMaxLength(255);
+            category.Property(x => x.TitlePt).HasMaxLength(255);
             category.Property(x => x.Slug).HasMaxLength(255);
-            category.Property(x => x.Description).HasMaxLength(1_000);
+            category.Property(x => x.ContentTr).HasMaxLength(1_000);
+            category.Property(x => x.ContentEn).HasMaxLength(1_000);
+            category.Property(x => x.ContentPt).HasMaxLength(1_000);
             category.HasOne(x => x.Parent)
                 .WithMany()
                 .HasForeignKey(x => x.ParentId)
@@ -238,6 +242,18 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany(x => x.Values)
                 .HasForeignKey(x => x.LanguageId)
                 .OnDelete(DeleteBehavior.Cascade);
+            languageValue.HasOne(x => x.LanguageKey)
+                .WithMany()
+                .HasForeignKey(x => x.Key)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<LanguageKeyEntity>(languageKey =>
+        {
+            languageKey.ToTable("language_keys");
+            languageKey.HasKey(x => x.Key);
+            languageKey.Property(x => x.Key).HasMaxLength(255);
+            languageKey.Property(x => x.Description).HasMaxLength(1_000);
         });
 
         modelBuilder.Entity<PromptEntity>(prompt =>

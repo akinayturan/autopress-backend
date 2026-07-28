@@ -17,7 +17,9 @@ public static class PromptInputProjections
             PromptName = promptInput.Prompt == null ? null : promptInput.Prompt.Name,
             PromptKey = promptInput.Prompt == null ? null : promptInput.Prompt.Key,
             CategoryId = promptInput.CategoryId,
-            CategoryName = promptInput.Category == null ? null : promptInput.Category.Name,
+            CategoryName = promptInput.Category == null
+                ? null
+                : promptInput.Category.TitleEn ?? promptInput.Category.TitleTr ?? promptInput.Category.TitlePt,
             CategorySlug = promptInput.Category == null ? null : promptInput.Category.Slug,
             TopicTitle = promptInput.TopicTitle,
             TemplateFilePath = promptInput.TemplateFilePath,
