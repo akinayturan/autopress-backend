@@ -1,5 +1,6 @@
 using AutoPress.Models.Pages;
 using AutoPress.Services;
+using AutoPress.Api.Server.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,12 +13,15 @@ public sealed class PagesController(PageService pages) : ControllerBase
 {
     [HttpGet]
     [AllowAnonymous]
-    public Task<List<PageDto>> List(
+    public async Task<Pagination<PageDto>> List(
         [FromQuery] bool publishedOnly,
         [FromQuery] bool includeContent,
         [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
-        => pages.ListAsync(publishedOnly, includeContent, websiteId, cancellationToken);
+    {
+        var data = await pages.ListAsync(publishedOnly, includeContent, websiteId, cancellationToken);
+        return this.Paginate(data);
+    }
 
     [HttpGet("{slug}")]
     [AllowAnonymous]
