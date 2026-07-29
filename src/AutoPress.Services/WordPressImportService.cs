@@ -199,11 +199,20 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         string? description,
         CancellationToken cancellationToken)
     {
+        var languageId = await db.Languages
+            .Where(language => language.LanguageCode == languageCode)
+            .Select(language => language.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (languageId == 0)
+        {
+            return;
+        }
+
         var metadata = await db.SeoMetadata.SingleOrDefaultAsync(item =>
             item.WebsiteId == websiteId &&
             item.EntityType == "post" &&
             item.EntityId == postId &&
-            item.LanguageCode == languageCode,
+            item.LanguageId == languageId,
             cancellationToken);
 
         if (metadata is null)
@@ -213,7 +222,7 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
                 WebsiteId = websiteId,
                 EntityType = "post",
                 EntityId = postId,
-                LanguageCode = languageCode,
+                LanguageId = languageId,
                 CreatedAt = DateTimeOffset.UtcNow
             };
             db.SeoMetadata.Add(metadata);

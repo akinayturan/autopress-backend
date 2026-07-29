@@ -639,10 +639,8 @@ namespace AutoPress.Storage.Migrations
                     b.Property<long?>("ImageMediaFileId")
                         .HasColumnType("bigint");
 
-                    b.Property<string>("LanguageCode")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)");
+                    b.Property<long>("LanguageId")
+                        .HasColumnType("bigint");
 
                     b.Property<string>("Robots")
                         .HasMaxLength(128)
@@ -662,7 +660,9 @@ namespace AutoPress.Storage.Migrations
 
                     b.HasIndex("ImageMediaFileId");
 
-                    b.HasIndex("WebsiteId", "EntityType", "EntityId", "LanguageCode")
+                    b.HasIndex("LanguageId");
+
+                    b.HasIndex("WebsiteId", "EntityType", "EntityId", "LanguageId")
                         .IsUnique();
 
                     b.ToTable("seo_metadata", (string)null);
@@ -1146,6 +1146,12 @@ namespace AutoPress.Storage.Migrations
                         .HasForeignKey("ImageMediaFileId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("AutoPress.Storage.Entities.LanguageEntity", "Language")
+                        .WithMany()
+                        .HasForeignKey("LanguageId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("AutoPress.Storage.Entities.WebsiteEntity", "Website")
                         .WithMany()
                         .HasForeignKey("WebsiteId")
@@ -1153,6 +1159,8 @@ namespace AutoPress.Storage.Migrations
                         .IsRequired();
 
                     b.Navigation("ImageMediaFile");
+
+                    b.Navigation("Language");
 
                     b.Navigation("Website");
                 });

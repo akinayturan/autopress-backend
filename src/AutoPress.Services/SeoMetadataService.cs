@@ -14,6 +14,7 @@ public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
         long? websiteId = null,
         string? entityType = null,
         long? entityId = null,
+        long? languageId = null,
         string? languageCode = null,
         CancellationToken cancellationToken = default)
     {
@@ -30,15 +31,21 @@ public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
             query = query.Where(metadata => metadata.EntityId == entityId);
         }
 
+        if (languageId is not null)
+        {
+            query = query.Where(metadata => metadata.LanguageId == languageId);
+        }
+
         if (!string.IsNullOrWhiteSpace(languageCode))
         {
-            query = query.Where(metadata => metadata.LanguageCode == NormalizeLanguageCode(languageCode));
+            var normalizedLanguageCode = NormalizeLanguageCode(languageCode);
+            query = query.Where(metadata => metadata.Language.LanguageCode == normalizedLanguageCode);
         }
 
         var metadata = await query
             .OrderBy(metadata => metadata.EntityType)
             .ThenBy(metadata => metadata.EntityId)
-            .ThenBy(metadata => metadata.LanguageCode)
+            .ThenBy(metadata => metadata.Language.Priority)
             .ToSeoMetadataDtos()
             .ToListAsync(cancellationToken);
 
@@ -70,7 +77,7 @@ public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
                 metadata.WebsiteId == websiteId &&
                 metadata.EntityType == normalizedEntityType &&
                 entityIds.Contains(metadata.EntityId))
-            .OrderBy(metadata => metadata.LanguageCode)
+            .OrderBy(metadata => metadata.Language.Priority)
             .ToSeoMetadataDtos()
             .ToListAsync(cancellationToken);
     }
@@ -83,7 +90,7 @@ public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
             WebsiteId = websiteId,
             EntityType = NormalizeEntityType(request.EntityType),
             EntityId = request.EntityId,
-            LanguageCode = NormalizeLanguageCode(request.LanguageCode),
+            LanguageId = request.LanguageId,
             Title = NormalizeOptional(request.Title),
             Description = NormalizeOptional(request.Description),
             CanonicalPath = NormalizeCanonicalPath(request.CanonicalPath),
@@ -111,7 +118,7 @@ public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
         metadata.WebsiteId = await websites.ResolveIdAsync(request.WebsiteId ?? metadata.WebsiteId, cancellationToken);
         metadata.EntityType = NormalizeEntityType(request.EntityType);
         metadata.EntityId = request.EntityId;
-        metadata.LanguageCode = NormalizeLanguageCode(request.LanguageCode);
+        metadata.LanguageId = request.LanguageId;
         metadata.Title = NormalizeOptional(request.Title);
         metadata.Description = NormalizeOptional(request.Description);
         metadata.CanonicalPath = NormalizeCanonicalPath(request.CanonicalPath);
@@ -151,6 +158,14 @@ public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
             {
                 throw new ArgumentException("SEO image must belong to the selected website.");
             }
+        }
+
+        var languageExists = await db.Languages.AnyAsync(language =>
+            language.Id == metadata.LanguageId && language.Enabled,
+            cancellationToken);
+        if (!languageExists)
+        {
+            throw new ArgumentException("An enabled language is required for SEO metadata.");
         }
     }
 

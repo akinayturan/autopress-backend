@@ -13,7 +13,24 @@ public static class SeoMetadataProjections
             WebsiteName = metadata.Website.Name,
             EntityType = metadata.EntityType,
             EntityId = metadata.EntityId,
-            LanguageCode = metadata.LanguageCode,
+            LanguageId = metadata.LanguageId,
+            LanguageCode = metadata.Language.LanguageCode,
+            Language = new()
+            {
+                Id = metadata.Language.Id,
+                Name = metadata.Language.Name,
+                LanguageName = metadata.Language.LanguageName,
+                LanguageCode = metadata.Language.LanguageCode,
+                Priority = metadata.Language.Priority,
+                Enabled = metadata.Language.Enabled,
+                Icon = metadata.Language.Icon == null ? null : new()
+                {
+                    Id = metadata.Language.Icon.Id,
+                    AccessUrl = metadata.Language.Icon.PublicUrl
+                },
+                CreatedAt = metadata.Language.CreatedAt,
+                UpdatedAt = metadata.Language.UpdatedAt
+            },
             Title = metadata.Title,
             Description = metadata.Description,
             CanonicalPath = metadata.CanonicalPath,

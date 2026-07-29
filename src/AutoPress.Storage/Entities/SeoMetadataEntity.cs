@@ -11,7 +11,8 @@ public sealed class SeoMetadataEntity
     public WebsiteEntity Website { get; set; } = null!;
     public required string EntityType { get; set; }
     public long EntityId { get; set; }
-    public required string LanguageCode { get; set; }
+    public long LanguageId { get; set; }
+    public LanguageEntity Language { get; set; } = null!;
     public string? Title { get; set; }
     public string? Description { get; set; }
     public string? CanonicalPath { get; set; }

@@ -16,9 +16,10 @@ public sealed class SeoMetadataController(SeoMetadataService seoMetadata) : Cont
         [FromQuery] long? websiteId,
         [FromQuery] string? entityType,
         [FromQuery] long? entityId,
+        [FromQuery] long? languageId,
         [FromQuery] string? languageCode,
         CancellationToken cancellationToken)
-        => this.Paginate(await seoMetadata.ListAsync(websiteId, entityType, entityId, languageCode, cancellationToken));
+        => this.Paginate(await seoMetadata.ListAsync(websiteId, entityType, entityId, languageId, languageCode, cancellationToken));
 
     [HttpGet("{id:long}")]
     public async Task<ActionResult<SeoMetadataDto>> Get(long id, CancellationToken cancellationToken)

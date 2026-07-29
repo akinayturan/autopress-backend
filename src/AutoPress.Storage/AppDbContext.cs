@@ -46,9 +46,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<SeoMetadataEntity>(metadata =>
         {
             metadata.ToTable("seo_metadata");
-            metadata.HasIndex(x => new { x.WebsiteId, x.EntityType, x.EntityId, x.LanguageCode }).IsUnique();
+            metadata.HasIndex(x => new { x.WebsiteId, x.EntityType, x.EntityId, x.LanguageId }).IsUnique();
             metadata.Property(x => x.EntityType).HasMaxLength(32);
-            metadata.Property(x => x.LanguageCode).HasMaxLength(16);
             metadata.Property(x => x.Title).HasMaxLength(300);
             metadata.Property(x => x.Description).HasMaxLength(500);
             metadata.Property(x => x.CanonicalPath).HasMaxLength(2_000);
@@ -61,6 +60,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany()
                 .HasForeignKey(x => x.ImageMediaFileId)
                 .OnDelete(DeleteBehavior.SetNull);
+            metadata.HasOne(x => x.Language)
+                .WithMany()
+                .HasForeignKey(x => x.LanguageId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<PostEntity>(post =>
