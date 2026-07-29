@@ -9,7 +9,6 @@ public sealed record UpsertPageRequest
     public string? TitleEn { get; init; }
     public string? TitlePt { get; init; }
     public required string Slug { get; init; }
-    public string Content { get; init; } = string.Empty;
     public string? ContentTr { get; init; }
     public string? ContentEn { get; init; }
     public string? ContentPt { get; init; }

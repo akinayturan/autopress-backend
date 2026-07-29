@@ -248,10 +248,6 @@ namespace AutoPress.Storage.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
-                    b.Property<string>("Content")
-                        .IsRequired()
-                        .HasColumnType("text");
-
                     b.Property<string>("ContentEn")
                         .HasColumnType("text");
 

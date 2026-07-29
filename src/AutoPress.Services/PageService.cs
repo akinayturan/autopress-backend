@@ -52,7 +52,6 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
             TitleEn = NormalizeOptional(request.TitleEn),
             TitlePt = NormalizeOptional(request.TitlePt),
             Slug = NormalizeSlug(request.Slug),
-            Content = request.Content,
             ContentTr = request.ContentTr,
             ContentEn = request.ContentEn,
             ContentPt = request.ContentPt,
@@ -97,7 +96,6 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
         page.TitleEn = NormalizeOptional(request.TitleEn);
         page.TitlePt = NormalizeOptional(request.TitlePt);
         page.Slug = NormalizeSlug(request.Slug);
-        page.Content = request.Content;
         page.ContentTr = request.ContentTr;
         page.ContentEn = request.ContentEn;
         page.ContentPt = request.ContentPt;

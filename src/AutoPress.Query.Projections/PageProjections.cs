@@ -15,7 +15,6 @@ public static class PageProjections
             TitleEn = page.TitleEn,
             TitlePt = page.TitlePt,
             Slug = page.Slug,
-            Content = includeContent ? page.Content : string.Empty,
             ContentTr = includeContent ? page.ContentTr : null,
             ContentEn = includeContent ? page.ContentEn : null,
             ContentPt = includeContent ? page.ContentPt : null,

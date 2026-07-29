@@ -16,7 +16,6 @@ public sealed class PageEntity
     public string? TitleEn { get; set; }
     public string? TitlePt { get; set; }
     public required string Slug { get; set; }
-    public required string Content { get; set; }
     public string? ContentTr { get; set; }
     public string? ContentEn { get; set; }
     public string? ContentPt { get; set; }
