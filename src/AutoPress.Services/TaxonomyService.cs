@@ -7,17 +7,27 @@ using System.Text.RegularExpressions;
 
 namespace AutoPress.Services;
 
-public sealed class TaxonomyService(AppDbContext db, WebsiteService websites)
+public sealed class TaxonomyService(AppDbContext db, WebsiteService websites, SeoMetadataService seoMetadata)
 {
     public async Task<List<CategoryDto>> ListCategoriesAsync(long? websiteId = null, CancellationToken cancellationToken = default)
     {
         var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
-        return await db.Categories
+        var categories = await db.Categories
             .AsNoTracking()
             .Where(category => category.WebsiteId == resolvedWebsiteId)
             .OrderBy(category => category.TitleEn ?? category.TitleTr ?? category.TitlePt)
             .ToCategoryDtos()
             .ToListAsync(cancellationToken);
+
+        var metadata = await seoMetadata.ListForEntitiesAsync(
+            resolvedWebsiteId,
+            "category",
+            categories.Select(category => category.Id).ToArray(),
+            cancellationToken);
+        var metadataByCategory = metadata.ToLookup(item => item.EntityId);
+        return categories
+            .Select(category => category with { SeoMetadata = metadataByCategory[category.Id].ToList() })
+            .ToList();
     }
 
     public async Task<List<TagDto>> ListTagsAsync(long? websiteId = null, CancellationToken cancellationToken = default)
@@ -31,12 +41,26 @@ public sealed class TaxonomyService(AppDbContext db, WebsiteService websites)
             .ToListAsync(cancellationToken);
     }
 
-    public Task<CategoryDto?> FindCategoryAsync(long id, CancellationToken cancellationToken = default)
-        => db.Categories
+    public async Task<CategoryDto?> FindCategoryAsync(long id, CancellationToken cancellationToken = default)
+    {
+        var category = await db.Categories
             .AsNoTracking()
             .Where(category => category.Id == id)
             .ToCategoryDtos()
             .SingleOrDefaultAsync(cancellationToken);
+
+        if (category is null)
+        {
+            return null;
+        }
+
+        var metadata = await seoMetadata.ListForEntitiesAsync(
+            category.WebsiteId,
+            "category",
+            [category.Id],
+            cancellationToken);
+        return category with { SeoMetadata = metadata };
+    }
 
     public Task<TagDto?> FindTagAsync(long id, CancellationToken cancellationToken = default)
         => db.Tags
@@ -104,6 +128,10 @@ public sealed class TaxonomyService(AppDbContext db, WebsiteService websites)
         await db.Categories
             .Where(category => category.ParentId == id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(category => category.ParentId, (long?)null), cancellationToken);
+
+        await db.SeoMetadata
+            .Where(metadata => metadata.EntityType == "category" && metadata.EntityId == id)
+            .ExecuteDeleteAsync(cancellationToken);
 
         return await db.Categories
             .Where(category => category.Id == id)

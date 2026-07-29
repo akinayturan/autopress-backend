@@ -21,10 +21,6 @@ public static class PageProjections
             Excerpt = page.Excerpt,
             Status = page.Status,
             PublishedAt = page.PublishedAt,
-            SeoTitle = page.SeoTitle,
-            SeoDescription = page.SeoDescription,
-            CanonicalUrl = page.CanonicalUrl,
-            NoIndex = page.NoIndex,
             FeaturedImageId = page.FeaturedImageId,
             FeaturedImage = page.FeaturedImage == null ? null : new()
             {

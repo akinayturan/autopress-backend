@@ -15,9 +15,5 @@ public sealed record UpsertPageRequest
     public string? Excerpt { get; init; }
     public PostStatus Status { get; init; } = PostStatus.Published;
     public DateTimeOffset? PublishedAt { get; init; }
-    public string? SeoTitle { get; init; }
-    public string? SeoDescription { get; init; }
-    public string? CanonicalUrl { get; init; }
-    public bool NoIndex { get; init; }
     public long? FeaturedImageId { get; init; }
 }

@@ -18,8 +18,6 @@ public sealed record UpsertPostRequest
     public string? ContentPt { get; init; }
     public PostStatus Status { get; init; } = PostStatus.Draft;
     public DateTimeOffset? PublishedAt { get; init; }
-    public string? SeoTitle { get; init; }
-    public string? SeoDescription { get; init; }
     public long? FeaturedImageId { get; init; }
     public IReadOnlyList<long> CategoryIds { get; init; } = [];
     public IReadOnlyList<long> TagIds { get; init; } = [];

@@ -25,9 +25,17 @@ public sealed class PagesController(PageService pages) : ControllerBase
 
     [HttpGet("{slug}")]
     [AllowAnonymous]
-    public async Task<ActionResult<PageDto>> Get(string slug, [FromQuery] long? websiteId, CancellationToken cancellationToken)
+    public async Task<ActionResult<PageDto>> GetBySlug(string slug, [FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
         var page = await pages.FindBySlugAsync(slug, websiteId, cancellationToken);
+        return page is null ? NotFound() : Ok(page);
+    }
+
+    [HttpGet("{id:long}")]
+    [AllowAnonymous]
+    public async Task<ActionResult<PageDto>> GetById(long id, [FromQuery] long? websiteId, CancellationToken cancellationToken)
+    {
+        var page = await pages.FindByIdAsync(id, websiteId, cancellationToken);
         return page is null ? NotFound() : Ok(page);
     }
 
@@ -37,7 +45,7 @@ public sealed class PagesController(PageService pages) : ControllerBase
         CancellationToken cancellationToken)
     {
         var page = await pages.CreateAsync(request, cancellationToken);
-        return CreatedAtAction(nameof(Get), new { slug = page.Slug }, page);
+        return CreatedAtAction(nameof(GetBySlug), new { slug = page.Slug }, page);
     }
 
     [HttpPut("{id:long}")]

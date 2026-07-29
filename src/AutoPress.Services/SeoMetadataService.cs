@@ -8,7 +8,7 @@ namespace AutoPress.Services;
 
 public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
 {
-    private static readonly HashSet<string> EntityTypes = ["post", "page", "category", "tag"];
+    private static readonly HashSet<string> EntityTypes = ["post", "page", "category"];
 
     public async Task<List<SeoMetadataDto>> ListAsync(
         long? websiteId = null,
@@ -35,19 +35,45 @@ public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
             query = query.Where(metadata => metadata.LanguageCode == NormalizeLanguageCode(languageCode));
         }
 
-        return await query
+        var metadata = await query
             .OrderBy(metadata => metadata.EntityType)
             .ThenBy(metadata => metadata.EntityId)
             .ThenBy(metadata => metadata.LanguageCode)
             .ToSeoMetadataDtos()
             .ToListAsync(cancellationToken);
+
+        return await AddEntityTitlesAsync(metadata, cancellationToken);
     }
 
-    public Task<SeoMetadataDto?> FindAsync(long id, CancellationToken cancellationToken = default)
-        => db.SeoMetadata.AsNoTracking()
+    public async Task<SeoMetadataDto?> FindAsync(long id, CancellationToken cancellationToken = default)
+    {
+        var metadata = await db.SeoMetadata.AsNoTracking()
             .Where(metadata => metadata.Id == id)
             .ToSeoMetadataDtos()
             .SingleOrDefaultAsync(cancellationToken);
+
+        return metadata is null
+            ? null
+            : (await AddEntityTitlesAsync([metadata], cancellationToken)).Single();
+    }
+
+    public Task<List<SeoMetadataDto>> ListForEntitiesAsync(
+        long websiteId,
+        string entityType,
+        IReadOnlyCollection<long> entityIds,
+        CancellationToken cancellationToken = default)
+    {
+        var normalizedEntityType = NormalizeEntityType(entityType);
+        return db.SeoMetadata
+            .AsNoTracking()
+            .Where(metadata =>
+                metadata.WebsiteId == websiteId &&
+                metadata.EntityType == normalizedEntityType &&
+                entityIds.Contains(metadata.EntityId))
+            .OrderBy(metadata => metadata.LanguageCode)
+            .ToSeoMetadataDtos()
+            .ToListAsync(cancellationToken);
+    }
 
     public async Task<SeoMetadataDto> CreateAsync(UpsertSeoMetadataRequest request, CancellationToken cancellationToken = default)
     {
@@ -108,7 +134,6 @@ public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
             "post" => await db.Posts.AnyAsync(post => post.Id == metadata.EntityId && post.WebsiteId == metadata.WebsiteId, cancellationToken),
             "page" => await db.Pages.AnyAsync(page => page.Id == metadata.EntityId && page.WebsiteId == metadata.WebsiteId, cancellationToken),
             "category" => await db.Categories.AnyAsync(category => category.Id == metadata.EntityId && category.WebsiteId == metadata.WebsiteId, cancellationToken),
-            "tag" => await db.Tags.AnyAsync(tag => tag.Id == metadata.EntityId && tag.WebsiteId == metadata.WebsiteId, cancellationToken),
             _ => false
         };
 
@@ -134,7 +159,7 @@ public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
         var normalized = value.Trim().ToLowerInvariant();
         return EntityTypes.Contains(normalized)
             ? normalized
-            : throw new ArgumentException("EntityType must be post, page, category, or tag.");
+            : throw new ArgumentException("EntityType must be post, page, or category.");
     }
 
     private static string NormalizeLanguageCode(string value)
@@ -170,5 +195,44 @@ public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
     {
         var normalized = value?.Trim();
         return string.IsNullOrWhiteSpace(normalized) ? null : normalized;
+    }
+
+    private async Task<List<SeoMetadataDto>> AddEntityTitlesAsync(
+        List<SeoMetadataDto> metadata,
+        CancellationToken cancellationToken)
+    {
+        var postIds = metadata.Where(item => item.EntityType == "post").Select(item => item.EntityId).Distinct().ToArray();
+        var pageIds = metadata.Where(item => item.EntityType == "page").Select(item => item.EntityId).Distinct().ToArray();
+        var categoryIds = metadata.Where(item => item.EntityType == "category").Select(item => item.EntityId).Distinct().ToArray();
+
+        var postTitles = await db.Posts
+            .Where(post => postIds.Contains(post.Id))
+            .ToDictionaryAsync(
+                post => post.Id,
+                post => post.TitleEn ?? post.TitleTr ?? post.TitlePt ?? post.Title,
+                cancellationToken);
+        var pageTitles = await db.Pages
+            .Where(page => pageIds.Contains(page.Id))
+            .ToDictionaryAsync(
+                page => page.Id,
+                page => page.TitleEn ?? page.TitleTr ?? page.TitlePt ?? page.Slug,
+                cancellationToken);
+        var categoryTitles = await db.Categories
+            .Where(category => categoryIds.Contains(category.Id))
+            .ToDictionaryAsync(
+                category => category.Id,
+                category => category.TitleEn ?? category.TitleTr ?? category.TitlePt ?? category.Slug,
+                cancellationToken);
+
+        return metadata.Select(item => item with
+        {
+            EntityTitle = item.EntityType switch
+            {
+                "post" => postTitles.GetValueOrDefault(item.EntityId),
+                "page" => pageTitles.GetValueOrDefault(item.EntityId),
+                "category" => categoryTitles.GetValueOrDefault(item.EntityId),
+                _ => null
+            }
+        }).ToList();
     }
 }

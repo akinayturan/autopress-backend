@@ -1,5 +1,7 @@
 namespace AutoPress.Models.Taxonomy;
 
+using AutoPress.Models.Seo;
+
 public sealed record CategoryDto
 {
     public long Id { get; init; }
@@ -13,4 +15,5 @@ public sealed record CategoryDto
     public string? ContentEn { get; init; }
     public string? ContentPt { get; init; }
     public long? ParentId { get; init; }
+    public IReadOnlyList<SeoMetadataDto> SeoMetadata { get; init; } = [];
 }

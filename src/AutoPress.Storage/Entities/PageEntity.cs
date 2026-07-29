@@ -22,10 +22,6 @@ public sealed class PageEntity
     public string? Excerpt { get; set; }
     public PostStatus Status { get; set; }
     public DateTimeOffset? PublishedAt { get; set; }
-    public string? SeoTitle { get; set; }
-    public string? SeoDescription { get; set; }
-    public string? CanonicalUrl { get; set; }
-    public bool NoIndex { get; set; }
     public long? FeaturedImageId { get; set; }
     public MediaFileEntity? FeaturedImage { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

@@ -2,6 +2,7 @@ namespace AutoPress.Models.Pages;
 
 using AutoPress.Models.Media;
 using AutoPress.Models.Posts;
+using AutoPress.Models.Seo;
 
 public sealed record PageDto
 {
@@ -18,10 +19,7 @@ public sealed record PageDto
     public string? Excerpt { get; init; }
     public PostStatus Status { get; init; }
     public DateTimeOffset? PublishedAt { get; init; }
-    public string? SeoTitle { get; init; }
-    public string? SeoDescription { get; init; }
-    public string? CanonicalUrl { get; init; }
-    public bool NoIndex { get; init; }
+    public IReadOnlyList<SeoMetadataDto> SeoMetadata { get; init; } = [];
     public long? FeaturedImageId { get; init; }
     public MediaFileDto? FeaturedImage { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace AutoPress.Services;
 
-public sealed class PageService(AppDbContext db, WebsiteService websites)
+public sealed class PageService(AppDbContext db, WebsiteService websites, SeoMetadataService seoMetadata)
 {
     public async Task<List<PageDto>> ListAsync(
         bool publishedOnly = false,
@@ -20,7 +20,14 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
 
         if (publishedOnly)
         {
-            query = query.Where(page => page.Status == PostStatus.Published && page.NoIndex == false);
+            query = query.Where(page =>
+                page.Status == PostStatus.Published &&
+                !db.SeoMetadata.Any(metadata =>
+                    metadata.WebsiteId == page.WebsiteId &&
+                    metadata.EntityType == "page" &&
+                    metadata.EntityId == page.Id &&
+                    metadata.Robots != null &&
+                    metadata.Robots.StartsWith("noindex")));
         }
 
         return await query
@@ -32,11 +39,24 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
     public async Task<PageDto?> FindBySlugAsync(string slug, long? websiteId = null, CancellationToken cancellationToken = default)
     {
         var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
-        return await db.Pages
+        var page = await db.Pages
             .AsNoTracking()
             .Where(page => page.WebsiteId == resolvedWebsiteId && page.Slug == NormalizeSlug(slug))
             .ToPageDtos()
             .SingleOrDefaultAsync(cancellationToken);
+
+        return await AttachSeoMetadataAsync(page, cancellationToken);
+    }
+
+    public async Task<PageDto?> FindByIdAsync(long id, long? websiteId = null, CancellationToken cancellationToken = default)
+    {
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        var page = await db.Pages
+            .AsNoTracking()
+            .Where(item => item.Id == id && item.WebsiteId == resolvedWebsiteId)
+            .ToPageDtos()
+            .SingleOrDefaultAsync(cancellationToken);
+        return await AttachSeoMetadataAsync(page, cancellationToken);
     }
 
     public async Task<PageDto> CreateAsync(
@@ -58,10 +78,6 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
             Excerpt = request.Excerpt?.Trim(),
             Status = request.Status,
             PublishedAt = ResolvePublishedAt(request),
-            SeoTitle = request.SeoTitle?.Trim(),
-            SeoDescription = request.SeoDescription?.Trim(),
-            CanonicalUrl = request.CanonicalUrl?.Trim(),
-            NoIndex = request.NoIndex,
             FeaturedImageId = request.FeaturedImageId
         };
 
@@ -69,10 +85,11 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
         db.Pages.Add(page);
         await db.SaveChangesAsync(cancellationToken);
 
-        return await db.Pages.AsNoTracking()
+        var created = await db.Pages.AsNoTracking()
             .Where(x => x.Id == page.Id)
             .ToPageDtos()
             .SingleAsync(cancellationToken);
+        return (await AttachSeoMetadataAsync(created, cancellationToken))!;
     }
 
     public async Task<PageDto?> UpdateAsync(
@@ -102,26 +119,43 @@ public sealed class PageService(AppDbContext db, WebsiteService websites)
         page.Excerpt = request.Excerpt?.Trim();
         page.Status = request.Status;
         page.PublishedAt = ResolvePublishedAt(request);
-        page.SeoTitle = request.SeoTitle?.Trim();
-        page.SeoDescription = request.SeoDescription?.Trim();
-        page.CanonicalUrl = request.CanonicalUrl?.Trim();
-        page.NoIndex = request.NoIndex;
         page.FeaturedImageId = request.FeaturedImageId;
         page.UpdatedAt = DateTimeOffset.UtcNow;
 
         EnsureLocalizedTitle(page);
         await db.SaveChangesAsync(cancellationToken);
 
-        return await db.Pages.AsNoTracking()
+        var updated = await db.Pages.AsNoTracking()
             .Where(x => x.Id == page.Id)
             .ToPageDtos()
             .SingleAsync(cancellationToken);
+        return await AttachSeoMetadataAsync(updated, cancellationToken);
     }
 
     public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default)
-        => await db.Pages
+    {
+        await db.SeoMetadata
+            .Where(metadata => metadata.EntityType == "page" && metadata.EntityId == id)
+            .ExecuteDeleteAsync(cancellationToken);
+        return await db.Pages
             .Where(page => page.Id == id)
             .ExecuteDeleteAsync(cancellationToken) > 0;
+    }
+
+    private async Task<PageDto?> AttachSeoMetadataAsync(PageDto? page, CancellationToken cancellationToken)
+    {
+        if (page is null)
+        {
+            return null;
+        }
+
+        var metadata = await seoMetadata.ListForEntitiesAsync(
+            page.WebsiteId,
+            "page",
+            [page.Id],
+            cancellationToken);
+        return page with { SeoMetadata = metadata };
+    }
 
     private static DateTimeOffset? ResolvePublishedAt(UpsertPageRequest request)
         => request.Status switch

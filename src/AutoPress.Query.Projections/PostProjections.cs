@@ -26,8 +26,6 @@ public static class PostProjections
             ContentPt = includeContent ? post.ContentPt : null,
             Status = post.Status,
             PublishedAt = post.PublishedAt,
-            SeoTitle = post.SeoTitle,
-            SeoDescription = post.SeoDescription,
             FeaturedImageId = post.FeaturedImageId,
             FeaturedImage = post.FeaturedImage == null ? null : new()
             {

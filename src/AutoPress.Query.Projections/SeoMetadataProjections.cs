@@ -10,6 +10,7 @@ public static class SeoMetadataProjections
         {
             Id = metadata.Id,
             WebsiteId = metadata.WebsiteId,
+            WebsiteName = metadata.Website.Name,
             EntityType = metadata.EntityType,
             EntityId = metadata.EntityId,
             LanguageCode = metadata.LanguageCode,

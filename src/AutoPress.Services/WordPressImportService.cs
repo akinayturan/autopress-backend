@@ -168,8 +168,6 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         post.ContentPt = contents.Pt;
         post.Status = wpPost.Status == "publish" ? PostStatus.Published : PostStatus.Draft;
         post.PublishedAt = ToUtc(wpPost.DateGmt);
-        post.SeoTitle = TrimTo(titles.Tr ?? title, 300);
-        post.SeoDescription = TrimTo(StripHtml(Rendered(wpPost.Excerpt)), 500);
         post.UpdatedAt = DateTimeOffset.UtcNow;
 
         var mediaImported = await UpsertFeaturedMediaAsync(websiteId, post, wpPost, cancellationToken);
@@ -182,8 +180,49 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         await SyncCategoriesAsync(websiteId, post, wpPost.Categories, cancellationToken);
         await SyncTagsAsync(websiteId, post, wpPost.Tags, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
+        await UpsertSeoMetadataAsync(
+            websiteId,
+            post.Id,
+            "tr",
+            TrimTo(titles.Tr ?? title, 300),
+            TrimTo(StripHtml(Rendered(wpPost.Excerpt)), 500),
+            cancellationToken);
 
         return mediaImported;
+    }
+
+    private async Task UpsertSeoMetadataAsync(
+        long websiteId,
+        long postId,
+        string languageCode,
+        string? title,
+        string? description,
+        CancellationToken cancellationToken)
+    {
+        var metadata = await db.SeoMetadata.SingleOrDefaultAsync(item =>
+            item.WebsiteId == websiteId &&
+            item.EntityType == "post" &&
+            item.EntityId == postId &&
+            item.LanguageCode == languageCode,
+            cancellationToken);
+
+        if (metadata is null)
+        {
+            metadata = new SeoMetadataEntity
+            {
+                WebsiteId = websiteId,
+                EntityType = "post",
+                EntityId = postId,
+                LanguageCode = languageCode,
+                CreatedAt = DateTimeOffset.UtcNow
+            };
+            db.SeoMetadata.Add(metadata);
+        }
+
+        metadata.Title = title;
+        metadata.Description = description;
+        metadata.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<int> UpsertFeaturedMediaAsync(long websiteId, PostEntity post, WpPost wpPost, CancellationToken cancellationToken)

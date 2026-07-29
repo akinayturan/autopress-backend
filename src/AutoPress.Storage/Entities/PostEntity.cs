@@ -27,8 +27,6 @@ public sealed class PostEntity
     public string? ContentPt { get; set; }
     public PostStatus Status { get; set; }
     public DateTimeOffset? PublishedAt { get; set; }
-    public string? SeoTitle { get; set; }
-    public string? SeoDescription { get; set; }
     public long? FeaturedImageId { get; set; }
     public MediaFileEntity? FeaturedImage { get; set; }
     public List<PostCategoryEntity> Categories { get; set; } = [];

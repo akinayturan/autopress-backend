@@ -1,6 +1,7 @@
 namespace AutoPress.Models.Posts;
 
 using AutoPress.Models.Media;
+using AutoPress.Models.Seo;
 using AutoPress.Models.Taxonomy;
 
 public sealed record PostDto
@@ -23,8 +24,7 @@ public sealed record PostDto
     public string? ContentPt { get; init; }
     public PostStatus Status { get; init; }
     public DateTimeOffset? PublishedAt { get; init; }
-    public string? SeoTitle { get; init; }
-    public string? SeoDescription { get; init; }
+    public IReadOnlyList<SeoMetadataDto> SeoMetadata { get; init; } = [];
     public long? FeaturedImageId { get; init; }
     public MediaFileDto? FeaturedImage { get; init; }
     public IReadOnlyList<CategoryDto> Categories { get; init; } = [];

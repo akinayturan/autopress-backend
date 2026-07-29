@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 
 namespace AutoPress.Services;
 
-public sealed class PostService(AppDbContext db, WebsiteService websites)
+public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMetadataService seoMetadata)
 {
     public async Task<List<PostDto>> ListAsync(
         string? category = null,
@@ -71,9 +71,10 @@ public sealed class PostService(AppDbContext db, WebsiteService websites)
             ordered = ordered.Take(Math.Min(take.Value, 200));
         }
 
-        return await ordered
+        var posts = await ordered
             .ToPostDtos(includeContent)
             .ToListAsync(cancellationToken);
+        return await AttachSeoMetadataAsync(posts, resolvedWebsiteId, cancellationToken);
     }
 
     public async Task<int> CountAsync(
@@ -87,11 +88,15 @@ public sealed class PostService(AppDbContext db, WebsiteService websites)
         int take = 5,
         long? websiteId = null,
         CancellationToken cancellationToken = default)
-        => await BuildPostQuery(await websites.ResolveIdAsync(websiteId, cancellationToken), publishedOnly: true, postType: "post")
+    {
+        var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
+        var posts = await BuildPostQuery(resolvedWebsiteId, publishedOnly: true, postType: "post")
             .OrderByDescending(post => post.PublishedAt ?? post.CreatedAt)
             .Take(Math.Clamp(take, 1, 20))
             .ToPostDtos(includeContent: false)
             .ToListAsync(cancellationToken);
+        return await AttachSeoMetadataAsync(posts, resolvedWebsiteId, cancellationToken);
+    }
 
     public async Task<AdjacentPostsDto?> AdjacentAsync(
         string slug,
@@ -164,7 +169,7 @@ public sealed class PostService(AppDbContext db, WebsiteService websites)
     {
         var now = DateTimeOffset.UtcNow;
         var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
-        return await db.Posts
+        var post = await db.Posts
             .AsNoTracking()
             .Where(post =>
                 post.WebsiteId == resolvedWebsiteId &&
@@ -174,16 +179,20 @@ public sealed class PostService(AppDbContext db, WebsiteService websites)
                  (post.Status == PostStatus.Scheduled && post.PublishedAt <= now)))
             .ToPostDtos()
             .SingleOrDefaultAsync(cancellationToken);
+
+        return await AttachSeoMetadataAsync(post, cancellationToken);
     }
 
     public async Task<PostDto?> FindByIdAsync(long id, long? websiteId = null, CancellationToken cancellationToken = default)
     {
         var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
-        return await db.Posts
+        var post = await db.Posts
             .AsNoTracking()
             .Where(post => post.Id == id && post.WebsiteId == resolvedWebsiteId)
             .ToPostDtos()
             .SingleOrDefaultAsync(cancellationToken);
+
+        return await AttachSeoMetadataAsync(post, cancellationToken);
     }
 
     public async Task<PostDto> CreateAsync(
@@ -210,8 +219,6 @@ public sealed class PostService(AppDbContext db, WebsiteService websites)
             ContentPt = request.ContentPt,
             Status = request.Status,
             PublishedAt = ResolvePublishedAt(request),
-            SeoTitle = request.SeoTitle?.Trim(),
-            SeoDescription = request.SeoDescription?.Trim(),
             FeaturedImageId = request.FeaturedImageId
         };
 
@@ -219,10 +226,11 @@ public sealed class PostService(AppDbContext db, WebsiteService websites)
         await SyncTaxonomyAsync(post, request.CategoryIds, request.TagIds, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        return await db.Posts.AsNoTracking()
+        var created = await db.Posts.AsNoTracking()
             .Where(x => x.Id == post.Id)
             .ToPostDtos()
             .SingleAsync(cancellationToken);
+        return (await AttachSeoMetadataAsync(created, cancellationToken))!;
     }
 
     public async Task<PostDto?> UpdateAsync(
@@ -260,22 +268,62 @@ public sealed class PostService(AppDbContext db, WebsiteService websites)
         post.ContentPt = request.ContentPt;
         post.Status = request.Status;
         post.PublishedAt = ResolvePublishedAt(request);
-        post.SeoTitle = request.SeoTitle?.Trim();
-        post.SeoDescription = request.SeoDescription?.Trim();
         post.FeaturedImageId = request.FeaturedImageId;
         post.UpdatedAt = DateTimeOffset.UtcNow;
 
         await SyncTaxonomyAsync(post, request.CategoryIds, request.TagIds, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
-        return await db.Posts.AsNoTracking()
+        var updated = await db.Posts.AsNoTracking()
             .Where(x => x.Id == post.Id)
             .ToPostDtos()
             .SingleAsync(cancellationToken);
+        return await AttachSeoMetadataAsync(updated, cancellationToken);
     }
 
     public async Task<bool> DeleteAsync(long id, CancellationToken cancellationToken = default)
-        => await db.Posts.Where(post => post.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
+    {
+        await db.SeoMetadata
+            .Where(metadata => metadata.EntityType == "post" && metadata.EntityId == id)
+            .ExecuteDeleteAsync(cancellationToken);
+        return await db.Posts.Where(post => post.Id == id).ExecuteDeleteAsync(cancellationToken) > 0;
+    }
+
+    private async Task<PostDto?> AttachSeoMetadataAsync(PostDto? post, CancellationToken cancellationToken)
+    {
+        if (post is null)
+        {
+            return null;
+        }
+
+        var metadata = await seoMetadata.ListForEntitiesAsync(
+            post.WebsiteId,
+            "post",
+            [post.Id],
+            cancellationToken);
+        return post with { SeoMetadata = metadata };
+    }
+
+    private async Task<List<PostDto>> AttachSeoMetadataAsync(
+        List<PostDto> posts,
+        long websiteId,
+        CancellationToken cancellationToken)
+    {
+        if (posts.Count == 0)
+        {
+            return posts;
+        }
+
+        var metadata = await seoMetadata.ListForEntitiesAsync(
+            websiteId,
+            "post",
+            posts.Select(post => post.Id).ToArray(),
+            cancellationToken);
+        var metadataByPost = metadata.ToLookup(item => item.EntityId);
+        return posts
+            .Select(post => post with { SeoMetadata = metadataByPost[post.Id].ToList() })
+            .ToList();
+    }
 
     private IQueryable<PostEntity> BuildPostQuery(long websiteId, bool publishedOnly, string? postType)
     {
