@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateArticleQuality } from "./lib/article-quality.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "..");
@@ -44,8 +45,24 @@ if (promptInput.status === "Published" && promptInput.postId && !force) {
 
 const resolvedPrompt = await apiGet(`/prompt-inputs/${promptInputId}/resolved-prompt`);
 console.log(`${articleJsonPath ? "Loading" : "Generating"} article for PromptInput ${promptInput.id}: ${promptInput.topicTitle}`);
-const article = articleJsonPath ? loadArticleJson(articleJsonPath) : await generateArticle(resolvedPrompt.content);
-validateArticle(article);
+const recentPage = await apiGet("/posts?postType=post&includeContent=true&take=100&itemPerPage=-1&sort=createdAt&desc=true");
+const recentPosts = recentPage.data ?? recentPage.items ?? [];
+let article = articleJsonPath ? loadArticleJson(articleJsonPath) : await generateArticle(resolvedPrompt.content);
+let qualityReport;
+
+for (let attempt = 1; attempt <= 3; attempt += 1) {
+  qualityReport = validateArticleQuality(article, recentPosts, { ignoreSlugs: [promptInput.postSlug] });
+  if (qualityReport.ok) break;
+
+  if (articleJsonPath || attempt === 3) {
+    fail(`Article quality validation failed:\n- ${qualityReport.errors.join("\n- ")}`);
+  }
+
+  console.warn(`Article quality attempt ${attempt} rejected; regenerating before any media or post operation.`);
+  article = await generateArticle(`${resolvedPrompt.content}\n\nQUALITY REJECTION FROM THE PREVIOUS ATTEMPT\nRewrite the article completely. Correct every issue below and do not reuse the rejected wording:\n- ${qualityReport.errors.join("\n- ")}`);
+}
+
+console.log(`Article quality passed: ${JSON.stringify(qualityReport.metrics)}`);
 
 const publishAt = promptInput.scheduledAt ?? new Date().toISOString();
 const isScheduled = new Date(publishAt).getTime() > Date.now();
@@ -319,14 +336,6 @@ async function generateArticle(resolvedPrompt) {
     return JSON.parse(text);
   } catch (error) {
     fail(`OpenAI response was not parseable JSON: ${error.message}\n${text.slice(0, 1000)}`);
-  }
-}
-
-function validateArticle(article) {
-  for (const field of ["titleEn", "titleTr", "titlePt", "contentEn", "contentTr", "contentPt", "imagePrompt"]) {
-    if (!article[field]?.trim()) {
-      fail(`Generated article is missing ${field}.`);
-    }
   }
 }
 

@@ -3,6 +3,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { validateArticleQuality } from "./lib/article-quality.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, "..");
@@ -39,7 +40,12 @@ if (promptInput.status === "Published" && promptInput.postId && !force) {
 }
 
 const article = loadArticleJson(articleJsonPath);
-validateArticle(article);
+const recentPage = await apiGet("/posts?postType=post&includeContent=true&take=100&itemPerPage=-1&sort=createdAt&desc=true");
+const qualityReport = validateArticleQuality(article, recentPage.data ?? recentPage.items ?? [], { ignoreSlugs: [promptInput.postSlug] });
+if (!qualityReport.ok) {
+  fail(`Article quality validation failed:\n- ${qualityReport.errors.join("\n- ")}`);
+}
+console.log(`Article quality passed: ${JSON.stringify(qualityReport.metrics)}`);
 
 const fullImagePath = resolve(imagePath);
 if (!existsSync(fullImagePath)) {
@@ -244,19 +250,6 @@ async function readJson(response) {
     return JSON.parse(text);
   } catch {
     return text;
-  }
-}
-
-function validateArticle(article) {
-  const required = [
-    "titleEn", "titleTr", "titlePt", "subtitleEn", "subtitleTr", "subtitlePt", "slug",
-    "seoTitle", "seoDescription", "contentEn", "contentTr", "contentPt", "imagePrompt", "imageAltText"
-  ];
-
-  for (const field of required) {
-    if (!article[field]?.trim()) {
-      fail(`Article JSON is missing ${field}.`);
-    }
   }
 }
 
