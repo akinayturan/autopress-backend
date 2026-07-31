@@ -29,6 +29,20 @@ public static class WebsiteProjections
                 AltText = website.LogoMediaFile.AltText,
                 CreatedAt = website.LogoMediaFile.CreatedAt
             },
+            DefaultSocialImageMediaFileId = website.DefaultSocialImageMediaFileId,
+            DefaultSocialImageMediaFile = website.DefaultSocialImageMediaFile == null ? null : new()
+            {
+                Id = website.DefaultSocialImageMediaFile.Id,
+                WebsiteId = website.DefaultSocialImageMediaFile.WebsiteId,
+                WordPressId = website.DefaultSocialImageMediaFile.WordPressId,
+                FileName = website.DefaultSocialImageMediaFile.FileName,
+                StoragePath = website.DefaultSocialImageMediaFile.StoragePath,
+                PublicUrl = website.DefaultSocialImageMediaFile.PublicUrl,
+                ContentType = website.DefaultSocialImageMediaFile.ContentType,
+                Size = website.DefaultSocialImageMediaFile.Size,
+                AltText = website.DefaultSocialImageMediaFile.AltText,
+                CreatedAt = website.DefaultSocialImageMediaFile.CreatedAt
+            },
             IsActive = website.IsActive,
             IsDefault = website.IsDefault,
             CreatedAt = website.CreatedAt,

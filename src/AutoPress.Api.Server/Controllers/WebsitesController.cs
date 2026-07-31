@@ -24,6 +24,14 @@ public sealed class WebsitesController(WebsiteService websites) : ControllerBase
         return website is null ? NotFound() : Ok(website);
     }
 
+    [HttpGet("default")]
+    [AllowAnonymous]
+    public async Task<ActionResult<WebsiteDto>> GetDefault(CancellationToken cancellationToken)
+    {
+        var website = await websites.FindDefaultAsync(cancellationToken);
+        return website is null ? NotFound() : Ok(website);
+    }
+
     [HttpGet("slug/{slug}")]
     [AllowAnonymous]
     public async Task<ActionResult<WebsiteDto>> GetBySlug(string slug, CancellationToken cancellationToken)

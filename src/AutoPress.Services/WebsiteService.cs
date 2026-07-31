@@ -31,6 +31,13 @@ public sealed class WebsiteService(AppDbContext db)
             .ToWebsiteDtos()
             .SingleOrDefaultAsync(cancellationToken);
 
+    public Task<WebsiteDto?> FindDefaultAsync(CancellationToken cancellationToken = default)
+        => db.Websites
+            .AsNoTracking()
+            .Where(website => website.IsActive && website.IsDefault)
+            .ToWebsiteDtos()
+            .SingleOrDefaultAsync(cancellationToken);
+
     public async Task<long> ResolveIdAsync(long? websiteId, CancellationToken cancellationToken = default)
     {
         var query = db.Websites.AsNoTracking().Where(website => website.IsActive);
@@ -45,9 +52,9 @@ public sealed class WebsiteService(AppDbContext db)
 
     public async Task<WebsiteDto> CreateAsync(UpsertWebsiteRequest request, CancellationToken cancellationToken = default)
     {
-        if (request.LogoMediaFileId is not null)
+        if (request.LogoMediaFileId is not null || request.DefaultSocialImageMediaFileId is not null)
         {
-            throw new ArgumentException("Create the website before assigning a site-owned logo.");
+            throw new ArgumentException("Create the website before assigning site-owned media.");
         }
 
         if (request.IsDefault && !request.IsActive)
@@ -65,12 +72,14 @@ public sealed class WebsiteService(AppDbContext db)
             GoogleSiteVerification = NormalizeOptional(request.GoogleSiteVerification),
             YandexVerification = NormalizeOptional(request.YandexVerification),
             LogoMediaFileId = request.LogoMediaFileId,
+            DefaultSocialImageMediaFileId = request.DefaultSocialImageMediaFileId,
             IsActive = request.IsActive,
             IsDefault = request.IsDefault,
             CreatedAt = DateTimeOffset.UtcNow
         };
 
-        await EnsureLogoBelongsToWebsiteAsync(website.LogoMediaFileId, null, cancellationToken);
+        await EnsureMediaBelongsToWebsiteAsync(website.LogoMediaFileId, null, "Logo", cancellationToken);
+        await EnsureMediaBelongsToWebsiteAsync(website.DefaultSocialImageMediaFileId, null, "Default social image", cancellationToken);
         await SetDefaultAsync(website, cancellationToken);
         db.Websites.Add(website);
         await db.SaveChangesAsync(cancellationToken);
@@ -95,6 +104,7 @@ public sealed class WebsiteService(AppDbContext db)
         website.GoogleSiteVerification = NormalizeOptional(request.GoogleSiteVerification);
         website.YandexVerification = NormalizeOptional(request.YandexVerification);
         website.LogoMediaFileId = request.LogoMediaFileId;
+        website.DefaultSocialImageMediaFileId = request.DefaultSocialImageMediaFileId;
         website.IsActive = request.IsActive;
         website.IsDefault = request.IsDefault;
         website.UpdatedAt = DateTimeOffset.UtcNow;
@@ -104,7 +114,8 @@ public sealed class WebsiteService(AppDbContext db)
             throw new ArgumentException("The default website must be active.");
         }
 
-        await EnsureLogoBelongsToWebsiteAsync(website.LogoMediaFileId, website.Id, cancellationToken);
+        await EnsureMediaBelongsToWebsiteAsync(website.LogoMediaFileId, website.Id, "Logo", cancellationToken);
+        await EnsureMediaBelongsToWebsiteAsync(website.DefaultSocialImageMediaFileId, website.Id, "Default social image", cancellationToken);
         await SetDefaultAsync(website, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
@@ -153,7 +164,7 @@ public sealed class WebsiteService(AppDbContext db)
         }
     }
 
-    private async Task EnsureLogoBelongsToWebsiteAsync(long? mediaFileId, long? websiteId, CancellationToken cancellationToken)
+    private async Task EnsureMediaBelongsToWebsiteAsync(long? mediaFileId, long? websiteId, string field, CancellationToken cancellationToken)
     {
         if (mediaFileId is null || websiteId is null)
         {
@@ -164,7 +175,7 @@ public sealed class WebsiteService(AppDbContext db)
             .AnyAsync(media => media.Id == mediaFileId && media.WebsiteId == websiteId, cancellationToken);
         if (!belongsToWebsite)
         {
-            throw new ArgumentException("Logo media must belong to the website.");
+            throw new ArgumentException($"{field} media must belong to the website.");
         }
     }
 

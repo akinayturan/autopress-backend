@@ -41,6 +41,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany()
                 .HasForeignKey(x => x.LogoMediaFileId)
                 .OnDelete(DeleteBehavior.SetNull);
+            website.HasOne(x => x.DefaultSocialImageMediaFile)
+                .WithMany()
+                .HasForeignKey(x => x.DefaultSocialImageMediaFileId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<SeoMetadataEntity>(metadata =>
@@ -143,6 +147,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             category.HasOne(x => x.Parent)
                 .WithMany()
                 .HasForeignKey(x => x.ParentId)
+                .OnDelete(DeleteBehavior.SetNull);
+            category.HasOne(x => x.FeaturedImage)
+                .WithMany()
+                .HasForeignKey(x => x.FeaturedImageId)
                 .OnDelete(DeleteBehavior.SetNull);
             category.HasOne(x => x.Website)
                 .WithMany()

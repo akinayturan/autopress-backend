@@ -18,6 +18,8 @@ public sealed class CategoryEntity
     public string? ContentTr { get; set; }
     public string? ContentEn { get; set; }
     public string? ContentPt { get; set; }
+    public long? FeaturedImageId { get; set; }
+    public MediaFileEntity? FeaturedImage { get; set; }
     public long? ParentId { get; set; }
     public CategoryEntity? Parent { get; set; }
     public List<PostCategoryEntity> Posts { get; set; } = [];

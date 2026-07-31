@@ -10,5 +10,6 @@ public sealed record UpsertCategoryRequest
     public string? ContentTr { get; init; }
     public string? ContentEn { get; init; }
     public string? ContentPt { get; init; }
+    public long? FeaturedImageId { get; init; }
     public long? ParentId { get; init; }
 }

@@ -42,6 +42,9 @@ namespace AutoPress.Storage.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<long?>("FeaturedImageId")
+                        .HasColumnType("bigint");
+
                     b.Property<long?>("ParentId")
                         .HasColumnType("bigint");
 
@@ -69,6 +72,8 @@ namespace AutoPress.Storage.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FeaturedImageId");
 
                     b.HasIndex("ParentId");
 
@@ -875,6 +880,9 @@ namespace AutoPress.Storage.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)");
 
+                    b.Property<long?>("DefaultSocialImageMediaFileId")
+                        .HasColumnType("bigint");
+
                     b.Property<string>("Domain")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -916,6 +924,8 @@ namespace AutoPress.Storage.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("DefaultSocialImageMediaFileId");
+
                     b.HasIndex("Domain")
                         .IsUnique();
 
@@ -933,6 +943,11 @@ namespace AutoPress.Storage.Migrations
 
             modelBuilder.Entity("AutoPress.Storage.Entities.CategoryEntity", b =>
                 {
+                    b.HasOne("AutoPress.Storage.Entities.MediaFileEntity", "FeaturedImage")
+                        .WithMany()
+                        .HasForeignKey("FeaturedImageId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("AutoPress.Storage.Entities.CategoryEntity", "Parent")
                         .WithMany()
                         .HasForeignKey("ParentId")
@@ -943,6 +958,8 @@ namespace AutoPress.Storage.Migrations
                         .HasForeignKey("WebsiteId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("FeaturedImage");
 
                     b.Navigation("Parent");
 
@@ -1208,10 +1225,17 @@ namespace AutoPress.Storage.Migrations
 
             modelBuilder.Entity("AutoPress.Storage.Entities.WebsiteEntity", b =>
                 {
+                    b.HasOne("AutoPress.Storage.Entities.MediaFileEntity", "DefaultSocialImageMediaFile")
+                        .WithMany()
+                        .HasForeignKey("DefaultSocialImageMediaFileId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("AutoPress.Storage.Entities.MediaFileEntity", "LogoMediaFile")
                         .WithMany()
                         .HasForeignKey("LogoMediaFileId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("DefaultSocialImageMediaFile");
 
                     b.Navigation("LogoMediaFile");
                 });

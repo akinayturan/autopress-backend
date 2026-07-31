@@ -83,11 +83,13 @@ public sealed class TaxonomyService(AppDbContext db, WebsiteService websites, Se
             ContentTr = NormalizeOptional(request.ContentTr),
             ContentEn = NormalizeOptional(request.ContentEn),
             ContentPt = NormalizeOptional(request.ContentPt),
+            FeaturedImageId = request.FeaturedImageId,
             ParentId = request.ParentId
         };
 
         EnsureCategoryTitle(category);
         await EnsureCategoryParentExistsAsync(category.ParentId, null, category.WebsiteId, cancellationToken);
+        await EnsureCategoryImageBelongsToWebsiteAsync(category.FeaturedImageId, category.WebsiteId, cancellationToken);
 
         db.Categories.Add(category);
         await db.SaveChangesAsync(cancellationToken);
@@ -114,10 +116,12 @@ public sealed class TaxonomyService(AppDbContext db, WebsiteService websites, Se
         category.ContentTr = NormalizeOptional(request.ContentTr);
         category.ContentEn = NormalizeOptional(request.ContentEn);
         category.ContentPt = NormalizeOptional(request.ContentPt);
+        category.FeaturedImageId = request.FeaturedImageId;
         category.ParentId = request.ParentId;
 
         EnsureCategoryTitle(category);
         await EnsureCategoryParentExistsAsync(category.ParentId, id, category.WebsiteId, cancellationToken);
+        await EnsureCategoryImageBelongsToWebsiteAsync(category.FeaturedImageId, category.WebsiteId, cancellationToken);
         await db.SaveChangesAsync(cancellationToken);
 
         return await FindCategoryAsync(category.Id, cancellationToken);
@@ -202,6 +206,25 @@ public sealed class TaxonomyService(AppDbContext db, WebsiteService websites, Se
         if (!exists)
         {
             throw new ArgumentException("Parent category was not found.");
+        }
+    }
+
+    private async Task EnsureCategoryImageBelongsToWebsiteAsync(
+        long? mediaFileId,
+        long websiteId,
+        CancellationToken cancellationToken)
+    {
+        if (mediaFileId is null)
+        {
+            return;
+        }
+
+        var exists = await db.MediaFiles.AnyAsync(
+            media => media.Id == mediaFileId && media.WebsiteId == websiteId,
+            cancellationToken);
+        if (!exists)
+        {
+            throw new ArgumentException("Category image must belong to the category website.");
         }
     }
 

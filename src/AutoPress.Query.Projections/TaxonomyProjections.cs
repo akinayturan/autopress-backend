@@ -18,6 +18,20 @@ public static class TaxonomyProjections
             ContentTr = category.ContentTr,
             ContentEn = category.ContentEn,
             ContentPt = category.ContentPt,
+            FeaturedImageId = category.FeaturedImageId,
+            FeaturedImage = category.FeaturedImage == null ? null : new()
+            {
+                Id = category.FeaturedImage.Id,
+                WebsiteId = category.FeaturedImage.WebsiteId,
+                WordPressId = category.FeaturedImage.WordPressId,
+                FileName = category.FeaturedImage.FileName,
+                StoragePath = category.FeaturedImage.StoragePath,
+                PublicUrl = category.FeaturedImage.PublicUrl,
+                ContentType = category.FeaturedImage.ContentType,
+                Size = category.FeaturedImage.Size,
+                AltText = category.FeaturedImage.AltText,
+                CreatedAt = category.FeaturedImage.CreatedAt
+            },
             ParentId = category.ParentId
         });
 

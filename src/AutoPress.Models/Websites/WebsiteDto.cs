@@ -14,6 +14,8 @@ public sealed record WebsiteDto
     public string? YandexVerification { get; init; }
     public long? LogoMediaFileId { get; init; }
     public MediaFileDto? LogoMediaFile { get; init; }
+    public long? DefaultSocialImageMediaFileId { get; init; }
+    public MediaFileDto? DefaultSocialImageMediaFile { get; init; }
     public bool IsActive { get; init; }
     public bool IsDefault { get; init; }
     public DateTimeOffset CreatedAt { get; init; }

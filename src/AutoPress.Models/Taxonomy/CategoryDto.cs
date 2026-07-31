@@ -1,6 +1,7 @@
 namespace AutoPress.Models.Taxonomy;
 
 using AutoPress.Models.Seo;
+using AutoPress.Models.Media;
 
 public sealed record CategoryDto
 {
@@ -14,6 +15,8 @@ public sealed record CategoryDto
     public string? ContentTr { get; init; }
     public string? ContentEn { get; init; }
     public string? ContentPt { get; init; }
+    public long? FeaturedImageId { get; init; }
+    public MediaFileDto? FeaturedImage { get; init; }
     public long? ParentId { get; init; }
     public IReadOnlyList<SeoMetadataDto> SeoMetadata { get; init; } = [];
 }

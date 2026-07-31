@@ -16,6 +16,8 @@ public sealed class WebsiteEntity
     public string? YandexVerification { get; set; }
     public long? LogoMediaFileId { get; set; }
     public MediaFileEntity? LogoMediaFile { get; set; }
+    public long? DefaultSocialImageMediaFileId { get; set; }
+    public MediaFileEntity? DefaultSocialImageMediaFile { get; set; }
     public bool IsActive { get; set; }
     public bool IsDefault { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
