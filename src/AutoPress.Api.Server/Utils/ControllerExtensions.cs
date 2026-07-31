@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using System.Reflection;
 
 namespace AutoPress.Api.Server.Utils;
@@ -13,6 +14,58 @@ public sealed record Pagination<T>
 
 public static class ControllerExtensions
 {
+    public static async Task<Pagination<T>> Paginate<T>(
+        this ControllerBase controller,
+        IQueryable<T> source,
+        bool orderSupported = true,
+        CancellationToken cancellationToken = default)
+    {
+        var page = Math.Max(1, ReadInt(controller, "page", 1));
+        var itemPerPage = ReadInt(controller, "itemPerPage", 15);
+        if (itemPerPage == 0 || itemPerPage < -1)
+        {
+            itemPerPage = 15;
+        }
+
+        var items = source;
+        if (orderSupported && controller.Request.Query.TryGetValue("sort", out var sort))
+        {
+            var property = FindProperty(typeof(T), sort.ToString());
+            if (property is not null)
+            {
+                var desc = !controller.Request.Query.TryGetValue("desc", out var descValue) ||
+                           bool.TryParse(descValue.ToString(), out var parsedDesc) && parsedDesc;
+                items = ApplyOrder(items, property, desc);
+            }
+        }
+
+        var count = await items.CountAsync(cancellationToken);
+        if (itemPerPage == -1)
+        {
+            return new Pagination<T>
+            {
+                currentPage = 1,
+                pageCount = count == 0 ? 0 : 1,
+                itemCount = count,
+                data = await items.ToListAsync(cancellationToken)
+            };
+        }
+
+        itemPerPage = Math.Min(itemPerPage, 200);
+        var pageCount = count == 0 ? 0 : (int)Math.Ceiling(count / (decimal)itemPerPage);
+        var currentPage = pageCount == 0 ? 1 : Math.Min(page, pageCount);
+        return new Pagination<T>
+        {
+            currentPage = currentPage,
+            pageCount = pageCount,
+            itemCount = count,
+            data = await items
+                .Skip((currentPage - 1) * itemPerPage)
+                .Take(itemPerPage)
+                .ToListAsync(cancellationToken)
+        };
+    }
+
     public static Pagination<T> Paginate<T>(
         this ControllerBase controller,
         IEnumerable<T> source,
@@ -68,4 +121,19 @@ public static class ControllerExtensions
         => type
             .GetProperties(BindingFlags.Public | BindingFlags.Instance)
             .FirstOrDefault(property => string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase));
+
+    private static IQueryable<T> ApplyOrder<T>(IQueryable<T> source, PropertyInfo property, bool desc)
+    {
+        var parameter = System.Linq.Expressions.Expression.Parameter(typeof(T), "item");
+        var body = System.Linq.Expressions.Expression.Property(parameter, property);
+        var lambda = System.Linq.Expressions.Expression.Lambda(body, parameter);
+        var method = desc ? nameof(Queryable.OrderByDescending) : nameof(Queryable.OrderBy);
+        var call = System.Linq.Expressions.Expression.Call(
+            typeof(Queryable),
+            method,
+            [typeof(T), property.PropertyType],
+            source.Expression,
+            System.Linq.Expressions.Expression.Quote(lambda));
+        return source.Provider.CreateQuery<T>(call);
+    }
 }

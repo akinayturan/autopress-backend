@@ -9,7 +9,7 @@ namespace AutoPress.Services;
 
 public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMetadataService seoMetadata)
 {
-    public async Task<List<PostDto>> ListAsync(
+    public async Task<IQueryable<PostDto>> ListQueryAsync(
         string? category = null,
         string? tag = null,
         bool publishedOnly = false,
@@ -17,7 +17,12 @@ public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMet
         PostStatus? status = null,
         DateOnly? publishedDate = null,
         bool includeContent = true,
+        bool includeTaxonomies = true,
+        bool includeLegacyFields = true,
         int? take = null,
+        string? search = null,
+        string? languageCode = null,
+        string? archive = null,
         long? websiteId = null,
         CancellationToken cancellationToken = default)
     {
@@ -62,6 +67,44 @@ public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMet
                 post.PublishedAt < end);
         }
 
+        if (TryGetArchiveRange(archive, out var archiveStart, out var archiveEnd))
+        {
+            query = query.Where(post =>
+                post.PublishedAt != null &&
+                post.PublishedAt >= archiveStart &&
+                post.PublishedAt < archiveEnd);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = $"%{search.Trim()}%";
+            query = NormalizeLanguageCode(languageCode) switch
+            {
+                "tr" => query.Where(post =>
+                    EF.Functions.ILike(post.TitleTr ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.SubtitleTr ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.ContentTr ?? string.Empty, pattern)),
+                "pt" => query.Where(post =>
+                    EF.Functions.ILike(post.TitlePt ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.SubtitlePt ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.ContentPt ?? string.Empty, pattern)),
+                "en" => query.Where(post =>
+                    EF.Functions.ILike(post.TitleEn ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.SubtitleEn ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.ContentEn ?? string.Empty, pattern)),
+                _ => query.Where(post =>
+                    EF.Functions.ILike(post.TitleEn ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.TitleTr ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.TitlePt ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.SubtitleEn ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.SubtitleTr ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.SubtitlePt ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.ContentEn ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.ContentTr ?? string.Empty, pattern) ||
+                    EF.Functions.ILike(post.ContentPt ?? string.Empty, pattern))
+            };
+        }
+
         IQueryable<PostEntity> ordered = query
             .AsNoTracking()
             .OrderByDescending(post => post.PublishedAt ?? post.CreatedAt);
@@ -71,10 +114,32 @@ public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMet
             ordered = ordered.Take(Math.Min(take.Value, 200));
         }
 
-        var posts = await ordered
-            .ToPostDtos(includeContent)
-            .ToListAsync(cancellationToken);
-        return await AttachSeoMetadataAsync(posts, resolvedWebsiteId, cancellationToken);
+        return ordered.ToPostDtos(includeContent, includeTaxonomies, includeLegacyFields);
+    }
+
+    public async Task<List<PostDto>> EnrichSeoMetadataAsync(
+        IEnumerable<PostDto> source,
+        string? languageCode = null,
+        CancellationToken cancellationToken = default)
+    {
+        var posts = source.ToList();
+        if (posts.Count == 0)
+        {
+            return posts;
+        }
+
+        var enriched = await AttachSeoMetadataAsync(posts, posts[0].WebsiteId, cancellationToken);
+        var normalizedLanguage = NormalizeLanguageCode(languageCode);
+        return normalizedLanguage is null
+            ? enriched
+            : enriched
+                .Select(post => post with
+                {
+                    SeoMetadata = post.SeoMetadata
+                        .Where(metadata => metadata.LanguageCode == normalizedLanguage)
+                        .ToList()
+                })
+                .ToList();
     }
 
     public async Task<int> CountAsync(
@@ -344,6 +409,30 @@ public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMet
 
         return query;
     }
+
+    private static bool TryGetArchiveRange(string? archive, out DateTimeOffset start, out DateTimeOffset end)
+    {
+        start = default;
+        end = default;
+        if (string.IsNullOrWhiteSpace(archive) ||
+            !DateOnly.TryParseExact($"{archive}-01", "yyyy-MM-dd", out var month))
+        {
+            return false;
+        }
+
+        start = new DateTimeOffset(month.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero);
+        end = start.AddMonths(1);
+        return true;
+    }
+
+    private static string? NormalizeLanguageCode(string? languageCode)
+        => languageCode?.Trim().ToLowerInvariant() switch
+        {
+            "tr" or "tr-tr" => "tr",
+            "pt" or "pt-br" => "pt",
+            "en" or "en-us" or "en-gb" => "en",
+            _ => null
+        };
 
     private static DateTimeOffset? ResolvePublishedAt(UpsertPostRequest request)
         => request.Status switch

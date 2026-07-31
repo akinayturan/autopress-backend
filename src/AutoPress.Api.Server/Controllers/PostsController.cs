@@ -21,12 +21,49 @@ public sealed class PostsController(PostService posts) : ControllerBase
         [FromQuery] PostStatus? status,
         [FromQuery] DateOnly? publishedDate,
         [FromQuery] bool includeContent,
+        [FromQuery] bool summaryOnly,
         [FromQuery] int? take,
+        [FromQuery] string? archive,
+        [FromQuery] string? languageCode,
         [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
     {
-        var data = await posts.ListAsync(category, tag, publishedOnly, postType, status, publishedDate, includeContent, take, websiteId, cancellationToken);
-        return this.Paginate(data);
+        var query = await posts.ListQueryAsync(category, tag, publishedOnly, postType, status, publishedDate, includeContent, includeTaxonomies: !summaryOnly, includeLegacyFields: !summaryOnly, take: take, languageCode: languageCode, archive: archive, websiteId: websiteId, cancellationToken: cancellationToken);
+        var page = await this.Paginate(query, orderSupported: false, cancellationToken);
+        return page with { data = await posts.EnrichSeoMetadataAsync(page.data, languageCode, cancellationToken) };
+    }
+
+    [HttpGet("search")]
+    [AllowAnonymous]
+    public async Task<Pagination<PostDto>> Search(
+        [FromQuery] string? query,
+        [FromQuery] string? languageCode,
+        [FromQuery] long? websiteId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            return new Pagination<PostDto>
+            {
+                currentPage = 1,
+                pageCount = 0,
+                itemCount = 0,
+                data = []
+            };
+        }
+
+        var searchQuery = await posts.ListQueryAsync(
+            publishedOnly: true,
+            postType: "post",
+            includeContent: false,
+            includeTaxonomies: false,
+            includeLegacyFields: false,
+            search: query,
+            languageCode: languageCode,
+            websiteId: websiteId,
+            cancellationToken: cancellationToken);
+        var page = await this.Paginate(searchQuery, orderSupported: false, cancellationToken);
+        return page with { data = await posts.EnrichSeoMetadataAsync(page.data, languageCode, cancellationToken) };
     }
 
     [HttpGet("count")]
