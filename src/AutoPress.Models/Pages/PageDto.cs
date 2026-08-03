@@ -16,7 +16,6 @@ public sealed record PageDto
     public string? ContentTr { get; init; }
     public string? ContentEn { get; init; }
     public string? ContentPt { get; init; }
-    public string? Excerpt { get; init; }
     public PostStatus Status { get; init; }
     public DateTimeOffset? PublishedAt { get; init; }
     public IReadOnlyList<SeoMetadataDto> SeoMetadata { get; init; } = [];

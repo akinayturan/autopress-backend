@@ -12,7 +12,6 @@ public sealed record UpsertPageRequest
     public string? ContentTr { get; init; }
     public string? ContentEn { get; init; }
     public string? ContentPt { get; init; }
-    public string? Excerpt { get; init; }
     public PostStatus Status { get; init; } = PostStatus.Published;
     public DateTimeOffset? PublishedAt { get; init; }
     public long? FeaturedImageId { get; init; }

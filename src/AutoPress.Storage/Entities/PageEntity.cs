@@ -19,7 +19,6 @@ public sealed class PageEntity
     public string? ContentTr { get; set; }
     public string? ContentEn { get; set; }
     public string? ContentPt { get; set; }
-    public string? Excerpt { get; set; }
     public PostStatus Status { get; set; }
     public DateTimeOffset? PublishedAt { get; set; }
     public long? FeaturedImageId { get; set; }

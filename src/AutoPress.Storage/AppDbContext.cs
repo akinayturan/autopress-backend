@@ -103,7 +103,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             page.Property(x => x.TitleEn).HasMaxLength(1_000);
             page.Property(x => x.TitlePt).HasMaxLength(1_000);
             page.Property(x => x.Slug).HasMaxLength(300);
-            page.Property(x => x.Excerpt).HasMaxLength(500);
             page.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
             page.HasOne(x => x.FeaturedImage)
                 .WithMany()

@@ -18,7 +18,6 @@ public static class PageProjections
             ContentTr = includeContent ? page.ContentTr : null,
             ContentEn = includeContent ? page.ContentEn : null,
             ContentPt = includeContent ? page.ContentPt : null,
-            Excerpt = page.Excerpt,
             Status = page.Status,
             PublishedAt = page.PublishedAt,
             FeaturedImageId = page.FeaturedImageId,

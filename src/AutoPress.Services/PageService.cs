@@ -75,7 +75,6 @@ public sealed class PageService(AppDbContext db, WebsiteService websites, SeoMet
             ContentTr = request.ContentTr,
             ContentEn = request.ContentEn,
             ContentPt = request.ContentPt,
-            Excerpt = request.Excerpt?.Trim(),
             Status = request.Status,
             PublishedAt = ResolvePublishedAt(request),
             FeaturedImageId = request.FeaturedImageId
@@ -116,7 +115,6 @@ public sealed class PageService(AppDbContext db, WebsiteService websites, SeoMet
         page.ContentTr = request.ContentTr;
         page.ContentEn = request.ContentEn;
         page.ContentPt = request.ContentPt;
-        page.Excerpt = request.Excerpt?.Trim();
         page.Status = request.Status;
         page.PublishedAt = ResolvePublishedAt(request);
         page.FeaturedImageId = request.FeaturedImageId;
