@@ -8,15 +8,13 @@ public static class PostProjections
     public static IQueryable<PostDto> ToPostDtos(
         this IQueryable<PostEntity> query,
         bool includeContent = true,
-        bool includeTaxonomies = true,
-        bool includeLegacyFields = true)
+        bool includeTaxonomies = true)
         => query.Select(post => new PostDto
         {
             Id = post.Id,
             WebsiteId = post.WebsiteId,
             WordPressId = post.WordPressId,
             PostType = post.PostType,
-            Title = includeLegacyFields ? post.Title : string.Empty,
             TitleTr = post.TitleTr,
             TitleEn = post.TitleEn,
             TitlePt = post.TitlePt,
@@ -24,7 +22,6 @@ public static class PostProjections
             SubtitleEn = post.SubtitleEn,
             SubtitlePt = post.SubtitlePt,
             Slug = post.Slug,
-            Content = includeContent && includeLegacyFields ? post.Content : string.Empty,
             ContentTr = includeContent ? post.ContentTr : null,
             ContentEn = includeContent ? post.ContentEn : null,
             ContentPt = includeContent ? post.ContentPt : null,

@@ -224,7 +224,7 @@ public sealed class SeoMetadataService(AppDbContext db, WebsiteService websites)
             .Where(post => postIds.Contains(post.Id))
             .ToDictionaryAsync(
                 post => post.Id,
-                post => post.TitleEn ?? post.TitleTr ?? post.TitlePt ?? post.Title,
+                post => post.TitleEn ?? post.TitleTr ?? post.TitlePt ?? post.Slug,
                 cancellationToken);
         var pageTitles = await db.Pages
             .Where(page => pageIds.Contains(page.Id))

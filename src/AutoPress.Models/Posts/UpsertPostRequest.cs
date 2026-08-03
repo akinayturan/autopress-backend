@@ -4,7 +4,6 @@ public sealed record UpsertPostRequest
 {
     public long? WebsiteId { get; init; }
     public string PostType { get; init; } = "post";
-    public required string Title { get; init; }
     public string? TitleTr { get; init; }
     public string? TitleEn { get; init; }
     public string? TitlePt { get; init; }
@@ -12,7 +11,6 @@ public sealed record UpsertPostRequest
     public string? SubtitleEn { get; init; }
     public string? SubtitlePt { get; init; }
     public required string Slug { get; init; }
-    public required string Content { get; init; }
     public string? ContentTr { get; init; }
     public string? ContentEn { get; init; }
     public string? ContentPt { get; init; }

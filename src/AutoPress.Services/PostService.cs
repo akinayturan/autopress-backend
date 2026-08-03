@@ -18,7 +18,6 @@ public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMet
         DateOnly? publishedDate = null,
         bool includeContent = true,
         bool includeTaxonomies = true,
-        bool includeLegacyFields = true,
         int? take = null,
         string? search = null,
         string? languageCode = null,
@@ -114,7 +113,7 @@ public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMet
             ordered = ordered.Take(Math.Min(take.Value, 200));
         }
 
-        return ordered.ToPostDtos(includeContent, includeTaxonomies, includeLegacyFields);
+        return ordered.ToPostDtos(includeContent, includeTaxonomies);
     }
 
     public async Task<List<PostDto>> EnrichSeoMetadataAsync(
@@ -270,7 +269,6 @@ public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMet
             WebsiteId = websiteId,
             CreatedAt = DateTimeOffset.UtcNow,
             PostType = string.IsNullOrWhiteSpace(request.PostType) ? "post" : request.PostType.Trim(),
-            Title = request.Title.Trim(),
             TitleTr = ToTitleCase(request.TitleTr, "tr"),
             TitleEn = ToTitleCase(request.TitleEn, "en"),
             TitlePt = ToTitleCase(request.TitlePt, "pt"),
@@ -278,7 +276,6 @@ public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMet
             SubtitleEn = ToTitleCase(request.SubtitleEn, "en"),
             SubtitlePt = ToTitleCase(request.SubtitlePt, "pt"),
             Slug = NormalizeSlug(request.Slug),
-            Content = request.Content,
             ContentTr = request.ContentTr,
             ContentEn = request.ContentEn,
             ContentPt = request.ContentPt,
@@ -318,7 +315,6 @@ public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMet
             post.WebsiteId = await websites.ResolveIdAsync(request.WebsiteId, cancellationToken);
         }
 
-        post.Title = request.Title.Trim();
         post.TitleTr = ToTitleCase(request.TitleTr, "tr");
         post.TitleEn = ToTitleCase(request.TitleEn, "en");
         post.TitlePt = ToTitleCase(request.TitlePt, "pt");
@@ -327,7 +323,6 @@ public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMet
         post.SubtitlePt = ToTitleCase(request.SubtitlePt, "pt");
         post.PostType = string.IsNullOrWhiteSpace(request.PostType) ? "post" : request.PostType.Trim();
         post.Slug = NormalizeSlug(request.Slug);
-        post.Content = request.Content;
         post.ContentTr = request.ContentTr;
         post.ContentEn = request.ContentEn;
         post.ContentPt = request.ContentPt;

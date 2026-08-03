@@ -338,10 +338,6 @@ namespace AutoPress.Storage.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
-                    b.Property<string>("Content")
-                        .IsRequired()
-                        .HasColumnType("text");
-
                     b.Property<string>("ContentEn")
                         .HasColumnType("text");
 
@@ -384,11 +380,6 @@ namespace AutoPress.Storage.Migrations
                         .HasColumnType("character varying(1000)");
 
                     b.Property<string>("SubtitleTr")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 

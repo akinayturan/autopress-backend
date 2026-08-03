@@ -28,7 +28,7 @@ public sealed class PostsController(PostService posts) : ControllerBase
         [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
     {
-        var query = await posts.ListQueryAsync(category, tag, publishedOnly, postType, status, publishedDate, includeContent, includeTaxonomies: !summaryOnly, includeLegacyFields: !summaryOnly, take: take, languageCode: languageCode, archive: archive, websiteId: websiteId, cancellationToken: cancellationToken);
+        var query = await posts.ListQueryAsync(category, tag, publishedOnly, postType, status, publishedDate, includeContent, includeTaxonomies: !summaryOnly, take: take, languageCode: languageCode, archive: archive, websiteId: websiteId, cancellationToken: cancellationToken);
         var page = await this.Paginate(query, orderSupported: false, cancellationToken);
         return page with { data = await posts.EnrichSeoMetadataAsync(page.data, languageCode, cancellationToken) };
     }
@@ -57,7 +57,6 @@ public sealed class PostsController(PostService posts) : ControllerBase
             postType: "post",
             includeContent: false,
             includeTaxonomies: false,
-            includeLegacyFields: false,
             search: query,
             languageCode: languageCode,
             websiteId: websiteId,

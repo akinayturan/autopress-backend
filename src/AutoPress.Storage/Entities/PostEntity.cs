@@ -13,7 +13,6 @@ public sealed class PostEntity
 
     public long? WordPressId { get; set; }
     public required string PostType { get; set; }
-    public required string Title { get; set; }
     public string? TitleTr { get; set; }
     public string? TitleEn { get; set; }
     public string? TitlePt { get; set; }
@@ -21,7 +20,6 @@ public sealed class PostEntity
     public string? SubtitleEn { get; set; }
     public string? SubtitlePt { get; set; }
     public required string Slug { get; set; }
-    public required string Content { get; set; }
     public string? ContentTr { get; set; }
     public string? ContentEn { get; set; }
     public string? ContentPt { get; set; }

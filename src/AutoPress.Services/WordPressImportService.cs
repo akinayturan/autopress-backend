@@ -148,23 +148,21 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
                 WordPressId = wpPost.Id,
                 CreatedAt = ToUtc(wpPost.DateGmt) ?? DateTimeOffset.UtcNow,
                 PostType = "post",
-                Title = title,
                 Slug = NormalizeSlug(wpPost.Slug),
-                Content = content
+                TitleEn = titles.En ?? title,
+                ContentEn = contents.En ?? content
             };
 
-        post.Title = title;
         post.TitleTr = titles.Tr;
-        post.TitleEn = titles.En;
+        post.TitleEn = titles.En ?? title;
         post.TitlePt = titles.Pt;
         post.SubtitleTr = contents.SubtitleTr;
         post.SubtitleEn = contents.SubtitleEn;
         post.SubtitlePt = contents.SubtitlePt;
         post.PostType = "post";
         post.Slug = NormalizeSlug(wpPost.Slug);
-        post.Content = content;
         post.ContentTr = contents.Tr;
-        post.ContentEn = contents.En;
+        post.ContentEn = contents.En ?? content;
         post.ContentPt = contents.Pt;
         post.Status = wpPost.Status == "publish" ? PostStatus.Published : PostStatus.Draft;
         post.PublishedAt = ToUtc(wpPost.DateGmt);
@@ -260,7 +258,9 @@ public sealed partial class WordPressImportService(HttpClient http, AppDbContext
         media.PublicUrl = featured.SourceUrl;
         media.ContentType = featured.MimeType ?? "image/jpeg";
         media.Size = featured.MediaDetails?.FileSize ?? 0;
-        media.AltText = TrimTo(string.IsNullOrWhiteSpace(featured.AltText) ? post.Title : featured.AltText, 500);
+        media.AltText = TrimTo(string.IsNullOrWhiteSpace(featured.AltText)
+            ? post.TitleEn ?? post.TitleTr ?? post.TitlePt ?? post.Slug
+            : featured.AltText, 500);
 
         if (media.Id == 0)
         {

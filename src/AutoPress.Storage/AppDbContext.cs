@@ -76,7 +76,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             post.HasIndex(x => new { x.WebsiteId, x.Slug }).IsUnique();
             post.HasIndex(x => new { x.WebsiteId, x.WordPressId }).IsUnique();
             post.Property(x => x.PostType).HasMaxLength(32);
-            post.Property(x => x.Title).HasMaxLength(1_000);
             post.Property(x => x.TitleTr).HasMaxLength(1_000);
             post.Property(x => x.TitleEn).HasMaxLength(1_000);
             post.Property(x => x.TitlePt).HasMaxLength(1_000);

@@ -31,7 +31,6 @@ for (const id of ids) {
   writeFileSync(articlePath, JSON.stringify(article, null, 2) + "\n");
   await apiPatch(`/posts/${input.postId}`, {
     postType: "post",
-    title: article.titleEn,
     titleEn: article.titleEn,
     titleTr: article.titleTr,
     titlePt: article.titlePt,
@@ -39,7 +38,6 @@ for (const id of ids) {
     subtitleTr: article.subtitleTr,
     subtitlePt: article.subtitlePt,
     slug: article.slug,
-    content: article.contentEn,
     contentEn: article.contentEn,
     contentTr: article.contentTr,
     contentPt: article.contentPt,

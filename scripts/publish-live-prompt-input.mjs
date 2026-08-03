@@ -84,7 +84,6 @@ const media = await uploadMedia(imageBytes, imageFileName, article.imageAltText 
 console.log("Creating post...");
 const post = await apiPost("/posts", {
   postType: "post",
-  title: article.titleEn,
   titleEn: article.titleEn,
   titleTr: article.titleTr,
   titlePt: article.titlePt,
@@ -92,7 +91,6 @@ const post = await apiPost("/posts", {
   subtitleTr: article.subtitleTr,
   subtitlePt: article.subtitlePt,
   slug,
-  content: article.contentEn,
   contentEn: article.contentEn,
   contentTr: article.contentTr,
   contentPt: article.contentPt,

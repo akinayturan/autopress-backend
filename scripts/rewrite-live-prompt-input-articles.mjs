@@ -19,10 +19,7 @@ const config = {
   clientId: env("AUTOPRESS_CLIENT_ID", "autopress-portal"),
   clientSecret: env("AUTOPRESS_CLIENT_SECRET", "autopress-portal-secret"),
   username: env("AUTOPRESS_USERNAME", "admin@autopress.local"),
-  password: env("AUTOPRESS_PASSWORD", "autopress"),
-  cloudflareAccountId: env("CLOUDFLARE_ACCOUNT_ID", ""),
-  cloudflareApiToken: env("CLOUDFLARE_API_TOKEN", ""),
-  cloudflareTextModel: env("CLOUDFLARE_TEXT_MODEL", "@cf/meta/llama-3.3-70b-instruct-fp8-fast")
+  password: env("AUTOPRESS_PASSWORD", "autopress")
 };
 
 const token = await getToken();
@@ -55,32 +52,27 @@ for (const id of ids) {
     if (!quality.ok) throw new Error(`Quality validation failed for PromptInput ${id}:\n- ${quality.errors.join("\n- ")}`);
     console.log(`Article quality passed: ${JSON.stringify(quality.metrics)}`);
   } else {
-    if (process.env.OPENAI_API_KEY?.trim()) {
-      const child = Bun.spawn([
-        "bun", "scripts/publish-live-prompt-input.mjs", id, "--force", "--dry-run"
-      ], {
-        cwd: repoRoot,
-        env: process.env,
-        stdout: "pipe",
-        stderr: "pipe"
-      });
+    const child = Bun.spawn([
+      "bun", "scripts/publish-live-prompt-input.mjs", id, "--force", "--dry-run"
+    ], {
+      cwd: repoRoot,
+      env: process.env,
+      stdout: "pipe",
+      stderr: "pipe"
+    });
 
-      const [stdout, stderr, exitCode] = await Promise.all([
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-        child.exited
-      ]);
+    const [stdout, stderr, exitCode] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited
+    ]);
 
-      if (stderr.trim()) console.warn(stderr.trim());
-      if (exitCode !== 0) throw new Error(`Generation failed for PromptInput ${id}:\n${stdout}\n${stderr}`);
+    if (stderr.trim()) console.warn(stderr.trim());
+    if (exitCode !== 0) throw new Error(`Generation failed for PromptInput ${id}:\n${stdout}\n${stderr}`);
 
-      const marker = stdout.lastIndexOf('\n{\n  "slug"');
-      if (marker < 0) throw new Error(`Could not parse dry-run output for PromptInput ${id}:\n${stdout.slice(-2000)}`);
-      article = JSON.parse(stdout.slice(marker + 1)).article;
-    } else {
-      const resolvedPrompt = await apiGet(`/prompt-inputs/${id}/resolved-prompt`);
-      article = await generateCloudflareArticle(resolvedPrompt.content, recentPosts, currentPost.slug);
-    }
+    const marker = stdout.lastIndexOf('\n{\n  "slug"');
+    if (marker < 0) throw new Error(`Could not parse dry-run output for PromptInput ${id}:\n${stdout.slice(-2000)}`);
+    article = JSON.parse(stdout.slice(marker + 1)).article;
   }
 
   // Preserve public identity and media while replacing all editorial fields.
@@ -92,7 +84,6 @@ for (const id of ids) {
   const updatedPost = await apiPatch(`/posts/${currentPost.id}`, {
     websiteId: currentPost.websiteId,
     postType: currentPost.postType ?? "post",
-    title: article.titleEn,
     titleEn: article.titleEn,
     titleTr: article.titleTr,
     titlePt: article.titlePt,
@@ -100,7 +91,6 @@ for (const id of ids) {
     subtitleTr: article.subtitleTr,
     subtitlePt: article.subtitlePt,
     slug: currentPost.slug,
-    content: article.contentEn,
     contentEn: article.contentEn,
     contentTr: article.contentTr,
     contentPt: article.contentPt,
@@ -139,102 +129,6 @@ for (const id of ids) {
     seoDescriptionCharacters: article.seoDescription.length,
     artifactPath
   }));
-}
-
-async function generateCloudflareArticle(resolvedPrompt, recentPosts, currentSlug) {
-  if (!config.cloudflareAccountId || !config.cloudflareApiToken) {
-    throw new Error("Neither OPENAI_API_KEY nor Cloudflare Workers AI credentials are available.");
-  }
-
-  let rejection = "";
-  for (let attempt = 1; attempt <= 4; attempt += 1) {
-    const response = await fetch(
-      `https://api.cloudflare.com/client/v4/accounts/${config.cloudflareAccountId}/ai/run/${config.cloudflareTextModel}`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${config.cloudflareApiToken}`,
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          messages: [
-            {
-              role: "system",
-              content: "Follow the supplied Eski Pano editorial prompt exactly. Return one valid JSON object only, without Markdown fences or commentary. Write the English source first, then create complete natural Turkish and European Portuguese localisations from it. HARD LENGTH OVERRIDE: contentEn must contain 750 to 900 visible English words; do not stop near 500. seoDescription must contain 145 to 155 characters. Count both before returning. Use only p and h3 in all content fields and preserve the same block structure across all three languages."
-            },
-            {
-              role: "user",
-              content: `${resolvedPrompt}\n\nMANDATORY OUTPUT CHECK\nWrite contentEn at 750–900 visible words with subject-specific detail and no filler. Make seoDescription 145–155 characters. Verify these requirements before returning the JSON.${rejection}`
-            }
-          ],
-          temperature: 0.35,
-          max_tokens: 8000
-        })
-      }
-    );
-    const body = await readJson(response);
-    if (!response.ok || body?.success === false) {
-      throw new Error(`Cloudflare article generation failed: ${response.status} ${JSON.stringify(body).slice(0, 1500)}`);
-    }
-
-    const raw = body?.result?.response
-      ?? body?.result?.choices?.[0]?.message?.content
-      ?? body?.result?.result?.response
-      ?? "";
-    let generated;
-    try {
-      const cleaned = String(raw).replace(/^\s*```(?:json)?\s*/i, "").replace(/\s*```\s*$/i, "").trim();
-      generated = JSON.parse(cleaned.slice(cleaned.indexOf("{"), cleaned.lastIndexOf("}") + 1));
-    } catch (error) {
-      rejection = `\n\nTHE PREVIOUS RESPONSE WAS NOT VALID JSON (${error.message}). Return only the complete JSON object.`;
-      console.warn(`Cloudflare attempt ${attempt} returned invalid JSON; retrying.`);
-      continue;
-    }
-
-    generated.slug = currentSlug;
-    generated.seoDescription = fitSeoDescription(generated.seoDescription, generated.contentEn);
-    const quality = validateArticleQuality(generated, recentPosts, { ignoreSlugs: [currentSlug] });
-    const structureErrors = translationStructureErrors(generated);
-    if (quality.ok && !structureErrors.length) {
-      console.log(`Cloudflare article quality passed on attempt ${attempt}: ${JSON.stringify(quality.metrics)}`);
-      return generated;
-    }
-
-    const errors = [...quality.errors, ...structureErrors];
-    rejection = `\n\nQUALITY REJECTION FROM THE PREVIOUS ATTEMPT\nRewrite the article completely and correct every issue below. Do not reuse rejected wording:\n- ${errors.join("\n- ")}`;
-    console.warn(`Cloudflare attempt ${attempt} rejected: ${errors.join(" | ")}`);
-  }
-
-  throw new Error("Cloudflare article generation did not pass validation after four attempts.");
-}
-
-function fitSeoDescription(description, contentEn) {
-  const current = String(description ?? "").replace(/\s+/g, " ").trim();
-  if (current.length >= 140 && current.length <= 160) return current;
-
-  const source = String(contentEn ?? "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/\s+/g, " ")
-    .trim();
-  const candidate = source.slice(0, 158);
-  const boundary = candidate.lastIndexOf(" ");
-  const trimmed = (boundary >= 139 ? candidate.slice(0, boundary) : candidate).replace(/[,:;\s]+$/g, "");
-  return `${trimmed}.`;
-}
-
-function translationStructureErrors(article) {
-  const signature = (html) => [...String(html ?? "").matchAll(/<\/?(p|h3)\b[^>]*>/gi)]
-    .map((match) => `${match[0][1] === "/" ? "/" : ""}${match[1].toLowerCase()}`)
-    .join(",");
-  const english = signature(article.contentEn);
-  const errors = [];
-  if (signature(article.contentTr) !== english) errors.push("contentTr HTML structure does not match contentEn.");
-  if (signature(article.contentPt) !== english) errors.push("contentPt HTML structure does not match contentEn.");
-  return errors;
 }
 
 function wordCount(html) {
