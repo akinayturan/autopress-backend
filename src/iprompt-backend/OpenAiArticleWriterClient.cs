@@ -1,19 +1,14 @@
 using System.Globalization;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 
 namespace EskipanoPromptGenerator;
 
-public sealed class GeminiArticleWriterClient
+public sealed class OpenAiArticleWriterClient
 {
-    private const string DefaultModelName = "gemini-flash-latest";
-    private static readonly string[] DefaultFallbackModels =
-    {
-        "gemini-flash-latest",
-        "gemini-1.5-flash",
-        "gemini-1.5-pro"
-    };
+    private const string DefaultModelName = "gpt-6-luna";
     private const int MaxRetryAttempts = 3;
     private const int BaseDelayMilliseconds = 1200;
 
@@ -31,7 +26,7 @@ public sealed class GeminiArticleWriterClient
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            throw new ArgumentException("GEMINI_API_KEY was not found. Pass it as an argument or set it as an environment variable.");
+            throw new ArgumentException("OPENAI_API_KEY was not found. Pass it as an argument or set it as an environment variable.");
         }
 
         var resolvedCsv = ResolveCsvPath(publishListCsvPath)
@@ -47,7 +42,7 @@ public sealed class GeminiArticleWriterClient
             return 0;
         }
 
-        var modelsToTry = BuildModelSequence(modelName);
+        var model = string.IsNullOrWhiteSpace(modelName) ? DefaultModelName : modelName.Trim();
         var csvDirectory = Path.GetDirectoryName(resolvedCsv) ?? Directory.GetCurrentDirectory();
         var finalOutputDirectory = OutputLayout.ResolveOutputDirectoryFromPublishList(resolvedCsv, outputDirectory);
         Directory.CreateDirectory(finalOutputDirectory);
@@ -97,7 +92,7 @@ public sealed class GeminiArticleWriterClient
 
             try
             {
-                var content = await GenerateContentAsync(httpClient, cts.Token, row.Topic, row.Prompt, apiKey, modelsToTry).ConfigureAwait(false);
+                var content = await GenerateContentAsync(httpClient, cts.Token, row.Topic, row.Prompt, apiKey, model).ConfigureAwait(false);
 
                 var dateFolder = ParseDateFolder(row.PublishDate) ?? "unknown";
                 var datePath = Path.Combine(finalOutputDirectory, dateFolder);
@@ -140,129 +135,173 @@ public sealed class GeminiArticleWriterClient
         return totalGenerated;
     }
 
-    private static async Task<string> GenerateContentAsync(HttpClient httpClient, CancellationToken token, string konu, string yazdirmaPromptu, string apiKey, IReadOnlyList<string> modelsToTry)
+    internal static async Task<string> GenerateContentAsync(HttpClient httpClient, CancellationToken token, string topic, string prompt, string apiKey, string model)
     {
-        var lastFailure = "Bilinmeyen hata";
-        var lastStatus = HttpStatusCode.BadRequest;
-        foreach (var model in modelsToTry)
+        var baseUrl = (Environment.GetEnvironmentVariable("OPENAI_BASE_URL") ?? "https://api.openai.com/v1").Trim().TrimEnd('/');
+        if (!string.Equals(baseUrl, "https://api.openai.com/v1", StringComparison.OrdinalIgnoreCase))
         {
-            try
-            {
-                return await GenerateContentWithRetryAsync(httpClient, token, konu, yazdirmaPromptu, apiKey, model).ConfigureAwait(false);
-            }
-            catch (GeminiApiException ex) when (ex.IsRetryableForFallback && model != modelsToTry[^1])
-            {
-                lastFailure = ex.Message;
-                lastStatus = ex.StatusCode;
-                Console.WriteLine($"Temporary/unsupported response for model '{model}': {(int)ex.StatusCode}. Trying fallback...");
-            }
-            catch (GeminiApiException)
-            {
-                throw;
-            }
+            return await GenerateContentViaChatCompletionsAsync(httpClient, token, baseUrl, topic, prompt, apiKey, model).ConfigureAwait(false);
         }
 
-        throw new InvalidOperationException($"Gemini API failed for all model attempts. Last status: {(int)lastStatus} - {lastFailure}");
-    }
-
-    private static async Task<string> GenerateContentWithRetryAsync(HttpClient httpClient, CancellationToken token, string konu, string yazdirmaPromptu, string apiKey, string modelName)
-    {
-        var model = modelName.Trim();
-        var endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent";
-        var enforcedPrompt = $"SİSTEM TALİMATI: Sen bir içerik yazarıyın. Aşağıda sana bir 'GÖREV' ve bu görevi nasıl yapacağını anlatan bir 'FORMAT' veriyorum.\n\n" +
-            "1. GÖREV: Sadece ve sadece şu konuyu yaz: " + konu + "\n\n" +
-            "2. KURALLAR VE FORMAT: Aşağıdaki şablona harfiyen uy, şablonun kendisi hakkında konuşma, doğrudan makaleyi üret:\n\n" +
-            $"{yazdirmaPromptu}";
-
-        var requestBody = new Dictionary<string, object>
+        var payload = JsonSerializer.Serialize(new
         {
-            {
-                "contents", new[]
-                {
-                    new Dictionary<string, object>
-                    {
-                        {
-                            "parts", new[]
-                            {
-                                new Dictionary<string, string>
-                                {
-                                    { "text", enforcedPrompt }
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            {
-                    "generationConfig", new Dictionary<string, object>
-                {
-                    { "temperature", 0.3 },
-                    { "maxOutputTokens", 12000 }
-                }
-            }
-        };
+            model,
+            instructions = "Write an article about the given topic. Follow the supplied publication template exactly so all requested article, image prompt, and social text sections can be read by the publishing tools.",
+            input = $"Topic: {topic}\n\nPublication template:\n{prompt}",
+            max_output_tokens = 12000
+        });
 
-        var payload = JsonSerializer.Serialize(requestBody);
         for (var attempt = 0; attempt < MaxRetryAttempts; attempt++)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
-            request.Headers.Add("X-goog-api-key", apiKey);
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/responses");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
             request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
 
-            using var responseMessage = await httpClient.SendAsync(request, token).ConfigureAwait(false);
-            var responseBody = await responseMessage.Content.ReadAsStringAsync(token).ConfigureAwait(false);
-
-            if (responseMessage.IsSuccessStatusCode)
+            using var response = await httpClient.SendAsync(request, token).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
             {
-                using var json = JsonDocument.Parse(responseBody);
-                var root = json.RootElement;
-
-                if (!root.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
-                {
-                    throw new InvalidOperationException($"Gemini API returned an unexpected response: {responseBody}");
-                }
-
-                var firstCandidate = candidates[0];
-                if (!firstCandidate.TryGetProperty("content", out var contentElement) ||
-                    !contentElement.TryGetProperty("parts", out var partsElement) ||
-                    partsElement.GetArrayLength() == 0)
-                {
-                    throw new InvalidOperationException($"Gemini API response format is invalid: {responseBody}");
-                }
-
-                var firstPart = partsElement[0];
-                if (!firstPart.TryGetProperty("text", out var textElement))
-                {
-                    throw new InvalidOperationException($"Gemini API text field was not found: {responseBody}");
-                }
-
-                return textElement.GetString() ?? string.Empty;
+                using var json = JsonDocument.Parse(body);
+                return ReadArticleText(json.RootElement);
             }
 
-            var statusCode = responseMessage.StatusCode;
-            var isTransient = statusCode == HttpStatusCode.TooManyRequests ||
-                              statusCode == HttpStatusCode.InternalServerError ||
-                              statusCode == HttpStatusCode.BadGateway ||
-                              statusCode == HttpStatusCode.ServiceUnavailable ||
-                              statusCode == HttpStatusCode.GatewayTimeout;
-            var isModelUnavailable = statusCode == HttpStatusCode.NotFound;
-            var isRetriableForFallback = isTransient || isModelUnavailable;
-
-            if (isModelUnavailable)
-            {
-                throw new GeminiApiException(statusCode, responseBody, $"Model '{model}' was not found or is not supported: {responseBody}", true);
-            }
-
+            var isTransient = response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.InternalServerError
+                or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
             if (!isTransient || attempt == MaxRetryAttempts - 1)
             {
-                throw new GeminiApiException(statusCode, responseBody, $"API error for model '{model}': {statusCode} - {responseBody}", isRetriableForFallback);
+                throw new InvalidOperationException($"OpenAI article API error ({(int)response.StatusCode}): {body}");
             }
 
-            var delay = GetRetryDelayMilliseconds(attempt, responseMessage.Headers.RetryAfter);
+            var delay = GetRetryDelayMilliseconds(attempt, response.Headers.RetryAfter);
             await Task.Delay(delay, token).ConfigureAwait(false);
         }
 
-        throw new InvalidOperationException("Gemini API could not be reached after retries.");
+        throw new InvalidOperationException("OpenAI article API could not be reached after retries.");
+    }
+
+    private static async Task<string> GenerateContentViaChatCompletionsAsync(HttpClient httpClient, CancellationToken token, string baseUrl, string topic, string prompt, string apiKey, string model)
+    {
+        var reasoningEffort = (Environment.GetEnvironmentVariable("OPENAI_REASONING_EFFORT") ?? "low").Trim();
+        var payloadMap = new Dictionary<string, object?>
+        {
+            ["model"] = model,
+            ["stream"] = true,
+            ["max_tokens"] = 12000,
+            ["messages"] = new[]
+            {
+                new { role = "system", content = "Write an article about the given topic. Follow the supplied publication template exactly so all requested article, image prompt, and social text sections can be read by the publishing tools." },
+                new { role = "user", content = $"Topic: {topic}\n\nPublication template:\n{prompt}" }
+            }
+        };
+        if (!string.IsNullOrWhiteSpace(reasoningEffort) && !string.Equals(reasoningEffort, "none", StringComparison.OrdinalIgnoreCase))
+        {
+            payloadMap["reasoning_effort"] = reasoningEffort;
+        }
+
+        var payload = JsonSerializer.Serialize(payloadMap);
+
+        for (var attempt = 0; attempt < MaxRetryAttempts; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/chat/completions");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+
+            using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode)
+            {
+                await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                var article = new StringBuilder();
+                while (await reader.ReadLineAsync(token).ConfigureAwait(false) is { } line)
+                {
+                    var trimmed = line.Trim();
+                    if (!trimmed.StartsWith("data: ", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var data = trimmed[6..];
+                    if (data == "[DONE]")
+                    {
+                        break;
+                    }
+
+                    try
+                    {
+                        using var chunk = JsonDocument.Parse(data);
+                        if (chunk.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0)
+                        {
+                            var choice = choices[0];
+                            if (choice.TryGetProperty("delta", out var delta) && delta.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String)
+                            {
+                                article.Append(content.GetString());
+                            }
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // Ignore partial SSE keepalive frames.
+                    }
+                }
+
+                var text = article.ToString();
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    throw new InvalidOperationException("LLM stream completed without returning article text.");
+                }
+
+                return text;
+            }
+
+            var body = await response.Content.ReadAsStringAsync(token).ConfigureAwait(false);
+            var isTransient = response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.InternalServerError
+                or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+            if (!isTransient || attempt == MaxRetryAttempts - 1)
+            {
+                throw new InvalidOperationException($"LLM article API error ({(int)response.StatusCode}): {body}");
+            }
+
+            var delay = GetRetryDelayMilliseconds(attempt, response.Headers.RetryAfter);
+            await Task.Delay(delay, token).ConfigureAwait(false);
+        }
+
+        throw new InvalidOperationException("LLM article API could not be reached after retries.");
+    }
+
+    private static string ReadArticleText(JsonElement response)
+    {
+        if (!response.TryGetProperty("status", out var status) || status.GetString() != "completed")
+        {
+            throw new InvalidOperationException("OpenAI did not complete the article.");
+        }
+
+        var article = new StringBuilder();
+        if (response.TryGetProperty("output", out var output))
+        {
+            foreach (var item in output.EnumerateArray())
+            {
+                if (!item.TryGetProperty("content", out var content))
+                {
+                    continue;
+                }
+
+                foreach (var part in content.EnumerateArray())
+                {
+                    if (part.GetProperty("type").GetString() == "output_text")
+                    {
+                        article.Append(part.GetProperty("text").GetString());
+                    }
+                }
+            }
+        }
+
+        var text = article.ToString();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw new InvalidOperationException("OpenAI did not return article text.");
+        }
+
+        return text;
     }
 
     private static int GetRetryDelayMilliseconds(int attempt, System.Net.Http.Headers.RetryConditionHeaderValue? retryAfter)
@@ -286,37 +325,6 @@ public sealed class GeminiArticleWriterClient
         }
 
         return BaseDelayMilliseconds * (1 << attempt);
-    }
-
-    private static IReadOnlyList<string> BuildModelSequence(string? modelName)
-    {
-        var models = new List<string>();
-        void AddModel(string? value)
-        {
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                return;
-            }
-
-            var normalized = value.Trim();
-            if (!models.Contains(normalized, StringComparer.OrdinalIgnoreCase))
-            {
-                models.Add(normalized);
-            }
-        }
-
-        AddModel(modelName);
-        foreach (var fallback in DefaultFallbackModels)
-        {
-            AddModel(fallback);
-        }
-
-        if (models.Count == 0)
-        {
-            models.Add(DefaultModelName);
-        }
-
-        return models;
     }
 
     private static List<PublishRow> ReadPublishRows(PublishListCsvDocument document, string csvDirectory)
@@ -575,20 +583,5 @@ public sealed class GeminiArticleWriterClient
         public string Prompt { get; set; } = "";
         public int SourceIndex { get; set; }
         public PublishListCsvRow CsvRow { get; set; } = null!;
-    }
-
-    private sealed class GeminiApiException : Exception
-    {
-        public GeminiApiException(HttpStatusCode statusCode, string responseBody, string message, bool isRetryableForFallback)
-            : base(message)
-        {
-            StatusCode = statusCode;
-            ResponseBody = responseBody;
-            IsRetryableForFallback = isRetryableForFallback;
-        }
-
-        public HttpStatusCode StatusCode { get; }
-        public string ResponseBody { get; }
-        public bool IsRetryableForFallback { get; }
     }
 }

@@ -29,11 +29,12 @@ const config = {
   clientSecret: env("AUTOPRESS_CLIENT_SECRET", "autopress-portal-secret"),
   username: env("AUTOPRESS_USERNAME", "admin@autopress.local"),
   password: env("AUTOPRESS_PASSWORD", "autopress"),
+  openaiBaseUrl: env("OPENAI_BASE_URL", "https://api.openai.com/v1").replace(/\/$/, ""),
   openaiApiKey: articleJsonPath ? env("OPENAI_API_KEY", "") : requiredEnv("OPENAI_API_KEY"),
-  openaiModel: env("OPENAI_MODEL", "gpt-5-mini"),
+  openaiModel: env("OPENAI_MODEL", "gpt-6-luna"),
+  openaiReasoningEffort: env("OPENAI_REASONING_EFFORT", ""),
   cloudflareAccountId: requiredEnv("CLOUDFLARE_ACCOUNT_ID"),
-  cloudflareApiToken: requiredEnv("CLOUDFLARE_API_TOKEN"),
-  cloudflareImageModel: env("CLOUDFLARE_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell")
+  cloudflareApiToken: requiredEnv("CLOUDFLARE_API_TOKEN")
 };
 
 const token = await getToken();
@@ -68,7 +69,6 @@ const publishAt = promptInput.scheduledAt ?? new Date().toISOString();
 const isScheduled = new Date(publishAt).getTime() > Date.now();
 const slug = normalizeSlug(article.slug || article.titleEn);
 const articlePath = `files/${promptInput.promptDate}/article-${promptInput.promptOrder}.txt`;
-const imageFileName = `${slug}.jpg`;
 
 if (dryRun) {
   console.log(JSON.stringify({ slug, publishAt, articlePath, article }, null, 2));
@@ -76,10 +76,10 @@ if (dryRun) {
 }
 
 console.log("Generating Cloudflare image...");
-const imageBytes = await generateCloudflareImage(article.imagePrompt);
+const image = await generateCloudflareImage(article.imagePrompt);
 
 console.log("Uploading media...");
-const media = await uploadMedia(imageBytes, imageFileName, article.imageAltText || article.titleEn, publishAt);
+const media = await uploadMedia(image, slug, article.imageAltText || article.titleEn, publishAt);
 
 console.log("Creating post...");
 const post = await apiPost("/posts", {
@@ -261,6 +261,13 @@ async function readJson(response) {
 }
 
 async function generateArticle(resolvedPrompt) {
+  const systemPrompt = "You are the Eski Pano production writer. Write the original article in English, then translate it into natural Turkish and European Portuguese. Translate the title and subtitle as well. Preserve the facts, tone, and HTML structure of the English original. Return only valid JSON matching the requested schema. Content fields must use only paragraphs and h3 headings.";
+  const userPrompt = `${resolvedPrompt}\n\nReturn the final article as structured JSON for the AutoPress CMS. Titles and subtitles must be Capitalized Case according to each language. Use 🇵🇹 conventions for Portuguese, not 🇧🇷.`;
+
+  if (config.openaiBaseUrl !== "https://api.openai.com/v1") {
+    return generateArticleViaChatCompletions(systemPrompt, userPrompt);
+  }
+
   const schema = {
     type: "object",
     additionalProperties: false,
@@ -289,7 +296,7 @@ async function generateArticle(resolvedPrompt) {
     }
   };
 
-  const response = await fetch("https://api.openai.com/v1/responses", {
+  const response = await fetch(`${config.openaiBaseUrl}/responses`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${config.openaiApiKey}`,
@@ -298,14 +305,8 @@ async function generateArticle(resolvedPrompt) {
     body: JSON.stringify({
       model: config.openaiModel,
       input: [
-        {
-          role: "system",
-          content: "You are the Eski Pano production writer. Return only valid JSON that matches the requested schema. Use English first, then Turkish, then Portuguese. Content fields must be clean HTML fragments using paragraphs and h3 headings only."
-        },
-        {
-          role: "user",
-          content: `${resolvedPrompt}\n\nReturn the final article as structured JSON for the AutoPress CMS. Titles and subtitles must be Capitalized Case according to each language. Use 🇵🇹 conventions for Portuguese, not 🇧🇷.`
-        }
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt }
       ],
       text: {
         format: {
@@ -322,6 +323,9 @@ async function generateArticle(resolvedPrompt) {
   if (!response.ok) {
     fail(`OpenAI article generation failed: ${response.status} ${JSON.stringify(body)}`);
   }
+  if (body.status !== "completed") {
+    fail(`OpenAI did not complete the article: ${body.incomplete_details?.reason ?? body.status}`);
+  }
 
   const text = body.output_text
     ?? body.output?.flatMap((item) => item.content ?? []).find((content) => content.type === "output_text")?.text;
@@ -337,20 +341,98 @@ async function generateArticle(resolvedPrompt) {
   }
 }
 
+async function generateArticleViaChatCompletions(systemPrompt, userPrompt) {
+  const schemaInstruction = `Return ONLY a single valid JSON object with these exact string keys:
+titleEn, titleTr, titlePt, subtitleEn, subtitleTr, subtitlePt, slug, seoTitle, seoDescription, contentEn, contentTr, contentPt, imagePrompt, imageAltText.
+Do not wrap the JSON in markdown fences.`;
+
+  const effort = config.openaiReasoningEffort || "low";
+  const payload = {
+    model: config.openaiModel,
+    stream: true,
+    stream_options: { include_usage: true },
+    max_tokens: 16384,
+    response_format: { type: "json_object" },
+    messages: [
+      { role: "system", content: `${systemPrompt}\n\n${schemaInstruction}` },
+      { role: "user", content: userPrompt }
+    ]
+  };
+  if (effort !== "none") {
+    payload.reasoning_effort = effort;
+  }
+
+  const response = await fetch(`${config.openaiBaseUrl}/chat/completions`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${config.openaiApiKey}`,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(payload)
+  });
+
+  if (!response.ok) {
+    const errorBody = await readJson(response);
+    fail(`LLM article generation failed: ${response.status} ${JSON.stringify(errorBody)}`);
+  }
+
+  const text = await readChatCompletionStream(response);
+  if (!text) {
+    fail("LLM stream completed without returning any content.");
+  }
+
+  const cleaned = text.trim().replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch (error) {
+    fail(`LLM response was not parseable JSON: ${error.message}\n${cleaned.slice(0, 1000)}`);
+  }
+}
+
+async function readChatCompletionStream(response) {
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let content = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() ?? "";
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data: ")) continue;
+      const data = trimmed.slice(6);
+      if (data === "[DONE]") continue;
+      try {
+        const parsed = JSON.parse(data);
+        const delta = parsed.choices?.[0]?.delta;
+        if (delta?.content) {
+          content += delta.content;
+        }
+      } catch {
+        // Ignore partial SSE keepalive or non-JSON frames.
+      }
+    }
+  }
+
+  return content;
+}
+
 async function generateCloudflareImage(prompt) {
+  const form = new FormData();
+  form.set("prompt", prompt);
+  form.set("width", "1024");
+  form.set("height", "768");
+
   const response = await fetch(
-    `https://api.cloudflare.com/client/v4/accounts/${config.cloudflareAccountId}/ai/run/${config.cloudflareImageModel}`,
+    `https://api.cloudflare.com/client/v4/accounts/${config.cloudflareAccountId}/ai/run/@cf/black-forest-labs/flux-2-klein-4b`,
     {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${config.cloudflareApiToken}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        prompt,
-        steps: 4,
-        seed: Math.floor(Math.random() * 2147483647)
-      })
+      headers: { Authorization: `Bearer ${config.cloudflareApiToken}` },
+      body: form
     }
   );
 
@@ -360,22 +442,32 @@ async function generateCloudflareImage(prompt) {
     fail(`Cloudflare image generation failed: ${response.status} ${new TextDecoder().decode(bytes)}`);
   }
 
-  if (contentType.startsWith("image/")) {
-    return bytes;
+  let imageBytes = bytes;
+  if (!contentType.startsWith("image/")) {
+    const json = JSON.parse(new TextDecoder().decode(bytes));
+    const imageBase64 = json.result?.image ?? json.image;
+    if (!imageBase64) {
+      fail(`Cloudflare image response did not include an image: ${JSON.stringify(json).slice(0, 1000)}`);
+    }
+    imageBytes = new Uint8Array(Buffer.from(imageBase64, "base64"));
   }
 
-  const json = JSON.parse(new TextDecoder().decode(bytes));
-  const imageBase64 = json.result?.image ?? json.image;
-  if (!imageBase64) {
-    fail(`Cloudflare image response did not include an image: ${JSON.stringify(json).slice(0, 1000)}`);
+  const signature = Buffer.from(imageBytes.subarray(0, 12));
+  if (signature.subarray(0, 3).toString("hex") === "ffd8ff") {
+    return { bytes: imageBytes, extension: "jpg", mimeType: "image/jpeg" };
   }
-
-  return Uint8Array.from(Buffer.from(imageBase64, "base64"));
+  if (signature.subarray(0, 8).toString("hex") === "89504e470d0a1a0a") {
+    return { bytes: imageBytes, extension: "png", mimeType: "image/png" };
+  }
+  if (signature.toString("ascii", 0, 4) === "RIFF" && signature.toString("ascii", 8, 12) === "WEBP") {
+    return { bytes: imageBytes, extension: "webp", mimeType: "image/webp" };
+  }
+  fail("Cloudflare returned an unsupported image format.");
 }
 
-async function uploadMedia(bytes, fileName, altText, folderDate) {
+async function uploadMedia(image, slug, altText, folderDate) {
   const form = new FormData();
-  form.set("file", new File([bytes], fileName, { type: "image/jpeg" }));
+  form.set("file", new File([image.bytes], `${slug}.${image.extension}`, { type: image.mimeType }));
   form.set("altText", altText);
   form.set("folderDate", folderDate);
 

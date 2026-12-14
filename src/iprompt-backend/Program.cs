@@ -22,12 +22,12 @@ internal static class Program
             var articlesOutputDirectory = args.Length > 2 ? args[2] : DefaultArticlesOutputDirectory;
             var apiKey = ParseApiKey(args);
             var maxArticles = ParseMaxArticles(args);
-            var modelName = ParseModel(args);
+            var modelName = ParseOption(args, "--model") ?? Environment.GetEnvironmentVariable("OPENAI_MODEL");
             var publishDateFilter = ParseOption(args, "--date");
 
             try
             {
-                var articleWriter = new GeminiArticleWriterClient();
+                var articleWriter = new OpenAiArticleWriterClient();
                 var generatedCount = await articleWriter.GenerateArticlesFromPublishListAsync(combinedCsvPath, articlesOutputDirectory, apiKey, maxArticles, modelName, publishDateFilter);
 
                 Console.WriteLine(generatedCount > 0
@@ -48,16 +48,27 @@ internal static class Program
             var imagesOutputDirectory = args.Length > 2 ? args[2] : DefaultArticlesOutputDirectory;
             var maxImages = ParseMaxArticles(args);
             var publishDateFilter = ParseOption(args, "--date");
-            var imageModelName = ParseOption(args, "--image-model");
             var imageProvider = ParseOption(args, "--image-provider");
+            var imageModel = ParseOption(args, "--image-model");
             var aspectRatio = ParseOption(args, "--aspect-ratio");
-            var apiKey = ResolveImageApiKey(args, imageProvider);
-            var secondaryCredential = ResolveImageSecondaryCredential(args, imageProvider);
+            var apiToken = ParseOption(args, "--cf-api-token") ?? ParseOption(args, "--api-key") ??
+                Environment.GetEnvironmentVariable("CLOUDFLARE_API_TOKEN");
+            var accountId = ParseOption(args, "--cf-account-id") ?? Environment.GetEnvironmentVariable("CLOUDFLARE_ACCOUNT_ID");
 
             try
             {
-                var imageGenerator = new GeminiImageBatchClient();
-                var generatedCount = await imageGenerator.GenerateImagesFromPublishListAsync(combinedCsvPath, imagesOutputDirectory, apiKey, maxImages, publishDateFilter, imageModelName, imageProvider, secondaryCredential, aspectRatio);
+                if (imageProvider?.Trim().ToLowerInvariant() is not (null or "" or "cloudflare" or "workers-ai" or "cf"))
+                {
+                    throw new ArgumentException("Image generation uses Cloudflare Workers AI. Remove --image-provider or use cloudflare.");
+                }
+
+                if (!string.IsNullOrWhiteSpace(imageModel) && imageModel != CloudflareImageGeneratorClient.Model)
+                {
+                    throw new ArgumentException($"Image generation uses {CloudflareImageGeneratorClient.Model}. Remove --image-model or use this model.");
+                }
+
+                var imageGenerator = new CloudflareImageBatchClient();
+                var generatedCount = await imageGenerator.GenerateImagesFromPublishListAsync(combinedCsvPath, imagesOutputDirectory, apiToken, accountId, maxImages, publishDateFilter, aspectRatio);
 
                 Console.WriteLine(generatedCount > 0
                     ? $"Completed. {generatedCount} images were written to '{imagesOutputDirectory}'."
@@ -320,64 +331,9 @@ internal static class Program
         return null;
     }
 
-    private static string? ResolveImageApiKey(string[] args, string? imageProvider)
-    {
-        var normalizedProvider = string.IsNullOrWhiteSpace(imageProvider)
-            ? "gemini"
-            : imageProvider.Trim().ToLowerInvariant();
-
-        if (normalizedProvider is "huggingface" or "hf")
-        {
-            return ParseOption(args, "--hf-token") ??
-                   ParseOption(args, "--api-key") ??
-                   Environment.GetEnvironmentVariable("HF_TOKEN") ??
-                   Environment.GetEnvironmentVariable("HUGGINGFACE_API_KEY");
-        }
-
-        if (normalizedProvider is "bfl" or "black-forest-labs" or "flux")
-        {
-            return ParseOption(args, "--bfl-api-key") ??
-                   ParseOption(args, "--api-key") ??
-                   Environment.GetEnvironmentVariable("BFL_API_KEY");
-        }
-
-        if (normalizedProvider is "cloudflare" or "workers-ai" or "cf")
-        {
-            return ParseOption(args, "--cf-api-token") ??
-                   ParseOption(args, "--api-key") ??
-                   Environment.GetEnvironmentVariable("CLOUDFLARE_API_TOKEN");
-        }
-
-        if (normalizedProvider is "aihorde" or "ai-horde" or "horde")
-        {
-            return ParseOption(args, "--aihorde-api-key") ??
-                   ParseOption(args, "--api-key") ??
-                   Environment.GetEnvironmentVariable("AI_HORDE_API_KEY") ??
-                   Environment.GetEnvironmentVariable("AIHORDE_API_KEY") ??
-                   "0000000000";
-        }
-
-        return ParseApiKey(args);
-    }
-
-    private static string? ResolveImageSecondaryCredential(string[] args, string? imageProvider)
-    {
-        var normalizedProvider = string.IsNullOrWhiteSpace(imageProvider)
-            ? "gemini"
-            : imageProvider.Trim().ToLowerInvariant();
-
-        if (normalizedProvider is "cloudflare" or "workers-ai" or "cf")
-        {
-            return ParseOption(args, "--cf-account-id") ??
-                   Environment.GetEnvironmentVariable("CLOUDFLARE_ACCOUNT_ID");
-        }
-
-        return null;
-    }
-
     private static string? ParseApiKey(string[] args)
     {
-        var envApiKey = Environment.GetEnvironmentVariable("GEMINI_API_KEY");
+        var envApiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
         if (!string.IsNullOrWhiteSpace(envApiKey))
         {
             return envApiKey;
@@ -399,25 +355,6 @@ internal static class Program
             if (string.Equals(arg, "-k", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
             {
                 return args[i + 1];
-            }
-        }
-
-        return null;
-    }
-
-    private static string? ParseModel(string[] args)
-    {
-        for (var i = 1; i < args.Length; i++)
-        {
-            var arg = args[i];
-            if (string.Equals(arg, "--model", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
-            {
-                return args[i + 1];
-            }
-
-            if (arg.StartsWith("--model=", StringComparison.OrdinalIgnoreCase))
-            {
-                return arg["--model=".Length..];
             }
         }
 

@@ -37,7 +37,7 @@ builder.Services
     {
         scheduler
             .WithRunner<AutoPress.Services.ScheduledPostPublisherJob>()
-            .ScheduleOnce()
+            .RunOnStartup()
             .ScheduleByCron("0 */4 * * *")
             .Build();
     })

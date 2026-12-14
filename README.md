@@ -75,7 +75,7 @@ dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.cspro
   prompt.txt
 ```
 
-### 2) Article generation (Gemini)
+### 2) Article generation (OpenAI)
 
 ```bash
 dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
@@ -88,9 +88,9 @@ Options:
 - `--date 2026-03-10`
 - `--max 5`
 - `--api-key ...`
-- `--model gemini-flash-latest`
+- `--model gpt-6-luna` (default, also configurable through `OPENAI_MODEL`)
 
-### 3) Image generation
+### 3) Image generation (Cloudflare Workers AI)
 
 ```bash
 dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.csproj -- \
@@ -102,25 +102,19 @@ dotnet run --project autopress-backend/src/iprompt-backend/iprompt-backend.cspro
 Options:
 - `--date 2026-03-10`
 - `--max 5`
-- `--image-provider gemini|bfl|huggingface|cloudflare|aihorde`
-- `--image-model ...`
-- `--aspect-ratio 1:1|16:9|9:16|4:3|3:4`
-- `--api-key ...` (varies by provider)
-- `--bfl-api-key ...`
-- `--hf-token ...`
+- `--aspect-ratio 1:1|16:9|9:16|4:3|3:4` (default `4:3`)
 - `--cf-api-token ...`
 - `--cf-account-id ...`
-- `--aihorde-api-key ...`
 
-Notes:
-- Image prompt source: `# 13 - GÖRSEL PROMPT` inside the article
-- `--aspect-ratio` is not supported for Cloudflare.
+The command sends the image prompt from the article's `# 13 - GÖRSEL PROMPT`
+section to FLUX.2 Klein 4B.
 
 ### 4) Live AutoPress publishing
 
 The new Eski Pano flow publishes directly to the live AutoPress API. It reads a
-`PromptInput`, resolves the active prompt, generates the article with OpenAI,
-creates the image with Cloudflare, uploads media, creates the post, marks the
+`PromptInput`, resolves the active prompt, writes the English article and its
+Turkish and European Portuguese translations with OpenAI, generates the cover
+with Cloudflare FLUX.2 Klein 4B, uploads media, creates the post, marks the
 prompt input as `Published`, and links `prompt_posts`.
 
 Required local environment values:
@@ -271,7 +265,7 @@ as `--date`; CLI options can be added after it.
 ```bash
 ./autopress-backend/scripts/generate_prompts.sh
 ./autopress-backend/scripts/generate_articles.sh 2026-03-10 --max 5
-./autopress-backend/scripts/generate_images.sh 2026-03-10 --image-provider gemini
+./autopress-backend/scripts/generate_images.sh 2026-03-10 --aspect-ratio 4:3
 ./autopress-backend/scripts/publish_wordpress.sh 2026-03-10 future --dry-run
 ./autopress-backend/scripts/publish_pinterest.sh 2026-03-10 --dry-run
 ./autopress-backend/scripts/create_pinterest_csv.sh 2026-03-10
@@ -281,14 +275,12 @@ as `--date`; CLI options can be added after it.
 
 ## Important Environment Variables
 
-### Gemini / image providers
+### OpenAI and Cloudflare Workers AI
 
-- `GEMINI_API_KEY`
-- `BFL_API_KEY`
-- `HF_TOKEN` (or `HUGGINGFACE_API_KEY`)
+- `OPENAI_API_KEY`
+- `OPENAI_MODEL` (defaults to `gpt-6-luna`)
 - `CLOUDFLARE_API_TOKEN`
 - `CLOUDFLARE_ACCOUNT_ID`
-- `AI_HORDE_API_KEY` (or `AIHORDE_API_KEY`)
 
 ### WordPress
 

@@ -1,16 +1,15 @@
 using System.Net;
-using System.Text;
 using System.Text.Json;
 
 namespace EskipanoPromptGenerator;
 
 internal sealed class CloudflareImageGeneratorClient
 {
-    private const string DefaultImageModelName = "@cf/black-forest-labs/flux-1-schnell";
+    internal const string Model = "@cf/black-forest-labs/flux-2-klein-4b";
     private const int MaxRetryAttempts = 3;
     private const int BaseDelayMilliseconds = 1500;
 
-    public async Task<GeneratedImageResult> GenerateImageAsync(HttpClient httpClient, CancellationToken cancellationToken, string prompt, string apiToken, string accountId, string? modelName = null)
+    public async Task<GeneratedImage> GenerateImageAsync(HttpClient httpClient, CancellationToken cancellationToken, string prompt, string apiToken, string accountId, int width, int height)
     {
         if (string.IsNullOrWhiteSpace(prompt))
         {
@@ -27,32 +26,37 @@ internal sealed class CloudflareImageGeneratorClient
             throw new ArgumentException("Cloudflare account ID cannot be empty.", nameof(accountId));
         }
 
-        var model = string.IsNullOrWhiteSpace(modelName) ? DefaultImageModelName : modelName.Trim();
-        var endpoint = $"https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/run/{model}";
-        var payload = JsonSerializer.Serialize(new Dictionary<string, object?>
-        {
-            ["prompt"] = prompt,
-            ["steps"] = 4,
-            ["seed"] = Random.Shared.Next(1, int.MaxValue)
-        });
+        var endpoint = $"https://api.cloudflare.com/client/v4/accounts/{accountId}/ai/run/{Model}";
 
         for (var attempt = 0; attempt < MaxRetryAttempts; attempt++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
             request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiToken);
-            request.Content = new StringContent(payload, Encoding.UTF8, "application/json");
+            var form = new MultipartFormDataContent();
+            form.Add(new StringContent(prompt), "prompt");
+            form.Add(new StringContent(width.ToString(System.Globalization.CultureInfo.InvariantCulture)), "width");
+            form.Add(new StringContent(height.ToString(System.Globalization.CultureInfo.InvariantCulture)), "height");
+            request.Content = form;
 
             using var response = await httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
-            var responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
             {
-                using var json = JsonDocument.Parse(responseBody);
-                if (!TryExtractImage(json.RootElement, out var generatedImage))
+                if (response.Content.Headers.ContentType?.MediaType?.StartsWith("image/") == true)
                 {
-                    throw new InvalidOperationException($"Cloudflare Workers AI response did not include image data. Response: {responseBody}");
+                    var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                    return CreateImage(bytes);
                 }
 
-                return generatedImage;
+                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken).ConfigureAwait(false);
+                var result = json.RootElement.TryGetProperty("result", out var wrapped) ? wrapped : json.RootElement;
+                if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("image", out var image) ||
+                    image.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(image.GetString()))
+                {
+                    throw new InvalidOperationException("Cloudflare Workers AI response did not include image data.");
+                }
+
+                return CreateImage(image.GetBytesFromBase64());
             }
 
             var isTransient = response.StatusCode == HttpStatusCode.TooManyRequests ||
@@ -63,7 +67,8 @@ internal sealed class CloudflareImageGeneratorClient
 
             if (!isTransient || attempt == MaxRetryAttempts - 1)
             {
-                throw new InvalidOperationException($"Cloudflare Workers AI image API error for model '{model}': {(int)response.StatusCode} {response.StatusCode} - {responseBody}");
+                var errorBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+                throw new InvalidOperationException($"Cloudflare Workers AI image API error for model '{Model}': {(int)response.StatusCode} {response.StatusCode} - {errorBody}");
             }
 
             var delay = GetRetryDelay(response.Headers.RetryAfter, attempt);
@@ -73,24 +78,25 @@ internal sealed class CloudflareImageGeneratorClient
         throw new InvalidOperationException("Cloudflare Workers AI image API could not be reached after retries.");
     }
 
-    private static bool TryExtractImage(JsonElement root, out GeneratedImageResult result)
+    private static GeneratedImage CreateImage(byte[] bytes)
     {
-        result = default;
-
-        if (!root.TryGetProperty("result", out var resultElement) ||
-            !resultElement.TryGetProperty("image", out var imageElement))
+        ReadOnlySpan<byte> signature = bytes;
+        if (signature.StartsWith(new byte[] { 0xff, 0xd8, 0xff }))
         {
-            return false;
+            return new GeneratedImage(bytes, ".jpg");
         }
 
-        var base64Data = imageElement.GetString();
-        if (string.IsNullOrWhiteSpace(base64Data))
+        if (signature.StartsWith(new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a }))
         {
-            return false;
+            return new GeneratedImage(bytes, ".png");
         }
 
-        result = new GeneratedImageResult(Convert.FromBase64String(base64Data), "image/jpeg");
-        return true;
+        if (signature.Length >= 12 && signature.StartsWith("RIFF"u8) && signature[8..].StartsWith("WEBP"u8))
+        {
+            return new GeneratedImage(bytes, ".webp");
+        }
+
+        throw new InvalidOperationException("Cloudflare returned an unsupported image format.");
     }
 
     private static TimeSpan GetRetryDelay(System.Net.Http.Headers.RetryConditionHeaderValue? retryAfter, int attempt)
@@ -105,3 +111,5 @@ internal sealed class CloudflareImageGeneratorClient
         return TimeSpan.FromMilliseconds(BaseDelayMilliseconds * (1 << attempt));
     }
 }
+
+internal readonly record struct GeneratedImage(byte[] Bytes, string FileExtension);

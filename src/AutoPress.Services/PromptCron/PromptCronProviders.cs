@@ -40,7 +40,7 @@ public sealed class PromptCronProviders(HttpClient http, IOptions<PromptCronOpti
         {
             model = Model,
             stream = true,
-            thinking = false,
+            reasoning_effort = "low",
             max_tokens = maxTokens,
             messages = new[]
             {
@@ -78,8 +78,9 @@ public sealed class PromptCronProviders(HttpClient http, IOptions<PromptCronOpti
                     throw new PromptCronProviderException("Evren exceeded the expected output size.", true);
                 if (choice.TryGetProperty("finish_reason", out var finish) && finish.ValueKind == JsonValueKind.String)
                 {
-                    if (finish.GetString() == "stop" && output.Length > 0) return output.ToString().Trim();
-                    throw new PromptCronProviderException("Evren did not complete the text output.", true);
+                    var finishReason = finish.GetString();
+                    if (finishReason == "stop" && output.Length > 0) return output.ToString().Trim();
+                    throw new PromptCronProviderException($"Evren did not complete the text output ({finishReason ?? "unknown"}).", true);
                 }
             }
 

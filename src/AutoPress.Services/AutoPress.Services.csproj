@@ -6,7 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="JustScheduler" Version="0.6.0" />
+    <PackageReference Include="JustScheduler" Version="0.8.0" />
   </ItemGroup>
 
   <ItemGroup>

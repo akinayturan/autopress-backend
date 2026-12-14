@@ -42,7 +42,7 @@ public sealed class PromptCronProcessor(
         var english = Read<PromptCronText>(run.EnglishJson);
         if (english is null)
         {
-            var text = await providers.WriteAsync(English, PromptCronArticle.Brief(brief.Content, brief.TopicTitle, brief.CategoryName), 2304, token);
+            var text = await providers.WriteAsync(English, PromptCronArticle.Brief(brief.Content, brief.TopicTitle, brief.CategoryName), 6144, token);
             english = PromptCronArticle.Parse(text);
             var recent = await db.Posts.Where(post => post.WebsiteId == run.WebsiteId && post.PostType == "post"
                     && post.Status == PostStatus.Published && post.ContentEn != null)
@@ -58,7 +58,7 @@ public sealed class PromptCronProcessor(
         var metadata = Read<PromptCronMetadata>(run.MetadataJson);
         if (metadata is null)
         {
-            var text = await providers.WriteAsync(Metadata, PromptCronArticle.HtmlSource(english), 640, token);
+            var text = await providers.WriteAsync(Metadata, PromptCronArticle.HtmlSource(english), 2048, token);
             metadata = PromptCronArticle.Metadata(text);
             run.MetadataJson = JsonSerializer.Serialize(metadata);
             await db.SaveChangesAsync(token);
@@ -100,7 +100,7 @@ public sealed class PromptCronProcessor(
     {
         var instruction = $"Translate the supplied English article into {language}. Translate the title, subtitle, headings and every paragraph. "
             + "Preserve the source facts and block order, but use natural phrasing. Return only the same h1, p and h3 HTML structure, without attributes.";
-        var text = await providers.WriteAsync(instruction, PromptCronArticle.HtmlSource(english), 2600, token);
+        var text = await providers.WriteAsync(instruction, PromptCronArticle.HtmlSource(english), 6144, token);
         return PromptCronArticle.Parse(text, english);
     }
 
