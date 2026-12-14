@@ -28,7 +28,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
         modelBuilder.Entity<PromptCronRunEntity>(run =>
         {
             run.ToTable("prompt_cron_runs");
-            run.HasIndex(x => new { x.WebsiteId, x.PromptDate }).IsUnique();
+            run.HasIndex(x => new { x.WebsiteId, x.PromptInputId }).IsUnique();
             run.HasIndex(x => x.WebsiteId).IsUnique().HasFilter("\"Status\" IN ('Queued', 'Running')");
             run.HasIndex(x => new { x.Status, x.AvailableAt });
             run.Property(x => x.Status).HasMaxLength(24);

@@ -512,7 +512,7 @@ namespace AutoPress.Storage.Migrations
 
                     b.HasIndex("Status", "AvailableAt");
 
-                    b.HasIndex("WebsiteId", "PromptDate")
+                    b.HasIndex("WebsiteId", "PromptInputId")
                         .IsUnique();
 
                     b.ToTable("prompt_cron_runs", (string)null);

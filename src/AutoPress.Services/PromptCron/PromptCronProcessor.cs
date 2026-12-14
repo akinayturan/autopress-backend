@@ -115,10 +115,11 @@ public sealed class PromptCronProcessor(
 
         var (start, end) = PromptCronQueue.Bounds(run.PromptDate);
         var now = DateTimeOffset.UtcNow;
-        var occupied = await db.Posts.AnyAsync(post => post.WebsiteId == run.WebsiteId && post.PostType == "post"
+        var publishedCount = await db.Posts.CountAsync(post => post.WebsiteId == run.WebsiteId && post.PostType == "post"
             && post.PublishedAt >= start && post.PublishedAt < end
             && (post.Status == PostStatus.Published || (post.Status == PostStatus.Scheduled && post.PublishedAt <= now)), token);
-        if (occupied) throw new PromptCronProviderException("The target date already has a published article.", false);
+        if (publishedCount >= PromptCronQueue.MaxArticlesPerDay)
+            throw new PromptCronProviderException("The target date already has the maximum number of articles.", false);
 
         var publishedAt = input.ScheduledAt?.ToUniversalTime()
             ?? PromptCronQueue.ToUtc(input.PromptDate, input.PromptTime ?? TimeOnly.MinValue);

@@ -17,6 +17,7 @@ public sealed class PromptCronQueue(AppDbContext db, WebsiteService websites, IO
 {
     internal static readonly TimeZoneInfo PublishingZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Istanbul");
     internal const int MaxAttempts = 3;
+    internal const int MaxArticlesPerDay = 5;
 
     public async Task<PromptCronOverview> GetOverviewAsync(CancellationToken token)
     {
@@ -102,7 +103,9 @@ public sealed class PromptCronQueue(AppDbContext db, WebsiteService websites, IO
                 && post.PublishedAt >= first && post.PublishedAt <= now
                 && (post.Status == PostStatus.Published || post.Status == PostStatus.Scheduled))
             .Select(post => post.PublishedAt!.Value).ToListAsync(token);
-        var occupied = dates.Select(value => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(value, PublishingZone).DateTime)).ToHashSet();
+        var counts = dates
+            .GroupBy(value => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(value, PublishingZone).DateTime))
+            .ToDictionary(group => group.Key, group => group.Count());
         var candidates = await db.PromptInputs.AsNoTracking()
             .Where(input => input.WebsiteId == site && input.Status == "Planned" && input.PromptDate >= start
                 && input.PromptDate <= today
@@ -112,7 +115,7 @@ public sealed class PromptCronQueue(AppDbContext db, WebsiteService websites, IO
             .OrderBy(input => input.PromptDate).ThenBy(input => input.PromptOrder).ThenBy(input => input.Id)
             .Select(input => new PromptCronCandidate(input.Id, input.PromptDate, input.PromptOrder, input.TopicTitle))
             .ToListAsync(token);
-        return candidates.FirstOrDefault(candidate => !occupied.Contains(candidate.PromptDate));
+        return candidates.FirstOrDefault(candidate => counts.GetValueOrDefault(candidate.PromptDate) < MaxArticlesPerDay);
     }
 
     internal static (DateTimeOffset Start, DateTimeOffset End) Bounds(DateOnly date)
