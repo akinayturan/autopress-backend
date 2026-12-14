@@ -17,7 +17,7 @@ namespace AutoPress.Storage.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.4")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -426,6 +426,96 @@ namespace AutoPress.Storage.Migrations
                     b.HasIndex("TagId");
 
                     b.ToTable("post_tags", (string)null);
+                });
+
+            modelBuilder.Entity("AutoPress.Storage.Entities.PromptCronRunEntity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTimeOffset>("AvailableAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("Cover")
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("CoverType")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("EnglishJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("LeaseId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("LeaseUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MetadataJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("PortugueseJson")
+                        .HasColumnType("text");
+
+                    b.Property<long?>("PostId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("PostUrl")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateOnly>("PromptDate")
+                        .HasColumnType("date");
+
+                    b.Property<long>("PromptInputId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Stage")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)");
+
+                    b.Property<string>("TurkishJson")
+                        .HasColumnType("text");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("WebsiteId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PromptInputId");
+
+                    b.HasIndex("WebsiteId")
+                        .IsUnique()
+                        .HasFilter("\"Status\" IN ('Queued', 'Running')");
+
+                    b.HasIndex("Status", "AvailableAt");
+
+                    b.HasIndex("WebsiteId", "PromptDate")
+                        .IsUnique();
+
+                    b.ToTable("prompt_cron_runs", (string)null);
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.PromptEntity", b =>
@@ -1072,6 +1162,17 @@ namespace AutoPress.Storage.Migrations
                     b.Navigation("Post");
 
                     b.Navigation("Tag");
+                });
+
+            modelBuilder.Entity("AutoPress.Storage.Entities.PromptCronRunEntity", b =>
+                {
+                    b.HasOne("AutoPress.Storage.Entities.PromptInputEntity", "PromptInput")
+                        .WithMany()
+                        .HasForeignKey("PromptInputId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PromptInput");
                 });
 
             modelBuilder.Entity("AutoPress.Storage.Entities.PromptEntity", b =>

@@ -1,6 +1,7 @@
 using AutoPress.Api.Server.Services;
 using AutoPress.Models.Users;
 using AutoPress.Services.Extensions;
+using AutoPress.Services.PromptCron;
 using AutoPress.Storage;
 using AutoPress.Storage.Entities;
 using AutoPress.Storage.Extensions;
@@ -25,6 +26,12 @@ builder.Services.AddOutputCache(options =>
 });
 builder.Services.AddHealthChecks();
 builder.Services.AddAutoPressStorage(builder.Configuration);
+builder.Services.Configure<PromptCronOptions>(builder.Configuration.GetSection("PromptCron"));
+builder.Services.AddScoped<PromptCronQueue>();
+builder.Services.AddScoped<PromptCronProcessor>();
+builder.Services.AddHttpClient<IPromptCronProviders, PromptCronProviders>()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHostedService<PromptCronWorker>();
 builder.Services
     .AddJustScheduler(scheduler =>
     {

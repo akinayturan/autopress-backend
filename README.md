@@ -153,6 +153,21 @@ Shell wrappers are also available:
 ./scripts/publish_live_date.sh 2026-07-24
 ```
 
+### Prompt Cron
+
+In the portal, open **Admin → Prompt Cron** to see the first due prompt on a
+day without a published article. **Generate and publish one article** queues
+exactly one prompt. The page shows progress and links to the public article
+after verification. A failed run can be retried from its last saved stage.
+
+Configure the API server environment with `PromptCron__Enabled=true`,
+`PromptCron__EvrenApiKey`, `PromptCron__CloudflareAccountId`, and
+`PromptCron__CloudflareApiToken`. The default start date is `2026-10-26`
+and the default public origin is `https://eskipano.com`. Override these with
+`PromptCron__StartDate` and `PromptCron__PublicBaseUrl` for another installation.
+Dates use Europe/Istanbul. The worker is disabled by default and runs only jobs
+explicitly queued by an administrator.
+
 ### 5) WordPress publishing
 
 ```bash

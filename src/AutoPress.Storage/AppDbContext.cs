@@ -19,11 +19,26 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<LanguageValueEntity> LanguageValues => Set<LanguageValueEntity>();
     public DbSet<PromptEntity> Prompts => Set<PromptEntity>();
     public DbSet<PromptInputEntity> PromptInputs => Set<PromptInputEntity>();
+    public DbSet<PromptCronRunEntity> PromptCronRuns => Set<PromptCronRunEntity>();
     public DbSet<PromptPostEntity> PromptPosts => Set<PromptPostEntity>();
     public DbSet<SocialPublicationEntity> SocialPublications => Set<SocialPublicationEntity>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<PromptCronRunEntity>(run =>
+        {
+            run.ToTable("prompt_cron_runs");
+            run.HasIndex(x => new { x.WebsiteId, x.PromptDate }).IsUnique();
+            run.HasIndex(x => x.WebsiteId).IsUnique().HasFilter("\"Status\" IN ('Queued', 'Running')");
+            run.HasIndex(x => new { x.Status, x.AvailableAt });
+            run.Property(x => x.Status).HasMaxLength(24);
+            run.Property(x => x.Stage).HasMaxLength(24);
+            run.Property(x => x.Error).HasMaxLength(500);
+            run.Property(x => x.PostUrl).HasMaxLength(2_000);
+            run.Property(x => x.CoverType).HasMaxLength(32);
+            run.HasOne(x => x.PromptInput).WithMany().HasForeignKey(x => x.PromptInputId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         modelBuilder.Entity<WebsiteEntity>(website =>
         {
             website.ToTable("websites");
