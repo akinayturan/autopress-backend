@@ -25,14 +25,14 @@ public sealed class PromptCronProviderException(string message, bool retryable, 
 public sealed class PromptCronProviders(HttpClient http, IOptions<PromptCronOptions> options) : IPromptCronProviders
 {
     private const string Evren = "https://evren-llmapi.ssyz.org.tr/v1/chat/completions";
-    private const string Model = "qwen3.8-flash-next";
+    private const string Model = "gemma-4-31b";
     private const string CoverModel = "@cf/black-forest-labs/flux-2-klein-4b";
     private const int MaxCoverBytes = 8 * 1024 * 1024;
 
     public async Task<string> WriteAsync(string instruction, string input, int maxTokens, CancellationToken token)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
-        timeout.CancelAfter(TimeSpan.FromMinutes(3));
+        timeout.CancelAfter(TimeSpan.FromMinutes(5));
         var ct = timeout.Token;
         using var request = new HttpRequestMessage(HttpMethod.Post, Evren);
         request.Headers.Add("X-API-Key", options.Value.EvrenApiKey);
@@ -40,7 +40,6 @@ public sealed class PromptCronProviders(HttpClient http, IOptions<PromptCronOpti
         {
             model = Model,
             stream = true,
-            reasoning_effort = "low",
             max_tokens = maxTokens,
             messages = new[]
             {
