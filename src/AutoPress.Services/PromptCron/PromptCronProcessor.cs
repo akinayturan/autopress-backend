@@ -21,8 +21,10 @@ public sealed class PromptCronProcessor(
         """;
 
     private const string Metadata = """
-        Return one JSON object with exactly slug, seoTitle, seoDescription, imagePrompt, imageAltText as strings.
-        Use an English lower-case hyphenated slug (at most 80 characters), and an SEO description of 140–160 characters.
+        Return one JSON object with exactly slug, seoTitle, seoDescription, seoTitleTr, seoDescriptionTr, seoTitlePt, seoDescriptionPt, imagePrompt, imageAltText as strings.
+        Use an English lower-case hyphenated slug (at most 80 characters).
+        For English (seoTitle, seoDescription), natural Turkish (seoTitleTr, seoDescriptionTr), and European Portuguese pt-PT (seoTitlePt, seoDescriptionPt),
+        keep each SEO description strictly between 140 and 160 characters.
         Write an editorial landscape cover prompt faithful to the English story, including the phrases 'no text' and 'no logos'.
         Use period-appropriate details and natural light. Supply accurate English alternative text.
         """;
@@ -158,14 +160,26 @@ public sealed class PromptCronProcessor(
                 CategoryIds = input.CategoryId is { } category ? [category] : []
             }, token);
 
-            var englishLanguage = await db.Languages.AsNoTracking().Where(language => language.LanguageCode == "en")
-                .Select(language => (long?)language.Id).FirstOrDefaultAsync(token);
-            if (englishLanguage is { } languageId)
-                await seo.CreateAsync(new UpsertSeoMetadataRequest
-                {
-                    WebsiteId = run.WebsiteId, EntityType = "post", EntityId = post.Id, LanguageId = languageId,
-                    Title = metadata.SeoTitle, Description = metadata.SeoDescription, ImageMediaFileId = media.Id
-                }, token);
+            var languages = await db.Languages.AsNoTracking()
+                .Where(language => language.LanguageCode == "en" || language.LanguageCode == "tr" || language.LanguageCode == "pt")
+                .ToDictionaryAsync(language => language.LanguageCode, language => language.Id, token);
+
+            var seoEntries = new (string Code, string? Title, string? Description)[]
+            {
+                ("en", metadata.SeoTitle, metadata.SeoDescription),
+                ("tr", metadata.SeoTitleTr, metadata.SeoDescriptionTr),
+                ("pt", metadata.SeoTitlePt, metadata.SeoDescriptionPt)
+            };
+
+            foreach (var (code, title, description) in seoEntries)
+            {
+                if (languages.TryGetValue(code, out var languageId) && !string.IsNullOrWhiteSpace(title) && !string.IsNullOrWhiteSpace(description))
+                    await seo.CreateAsync(new UpsertSeoMetadataRequest
+                    {
+                        WebsiteId = run.WebsiteId, EntityType = "post", EntityId = post.Id, LanguageId = languageId,
+                        Title = title, Description = description, ImageMediaFileId = media.Id
+                    }, token);
+            }
 
             var publicUrl = options.Value.PublicBaseUrl.TrimEnd('/') + "/" + Uri.EscapeDataString(post.Slug);
             input.Status = "Published";

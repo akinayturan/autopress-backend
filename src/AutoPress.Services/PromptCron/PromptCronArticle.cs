@@ -5,7 +5,16 @@ using System.Text.RegularExpressions;
 namespace AutoPress.Services.PromptCron;
 
 internal sealed record PromptCronText(string Title, string Subtitle, string Body, string Structure);
-internal sealed record PromptCronMetadata(string Slug, string SeoTitle, string SeoDescription, string ImagePrompt, string ImageAltText);
+internal sealed record PromptCronMetadata(
+    string Slug,
+    string SeoTitle,
+    string SeoDescription,
+    string SeoTitleTr,
+    string SeoDescriptionTr,
+    string SeoTitlePt,
+    string SeoDescriptionPt,
+    string ImagePrompt,
+    string ImageAltText);
 
 internal static class PromptCronArticle
 {
@@ -73,8 +82,10 @@ internal static class PromptCronArticle
 
         var data = JsonSerializer.Deserialize<PromptCronMetadata>(value, Json);
         if (data is null || string.IsNullOrWhiteSpace(data.Slug) || !Regex.IsMatch(data.Slug, "^[a-z0-9]+(?:-[a-z0-9]+)*$", RegexOptions.NonBacktracking)
-            || data.Slug.Length > 80 || string.IsNullOrWhiteSpace(data.SeoTitle) || data.SeoTitle.Length > 300
-            || string.IsNullOrWhiteSpace(data.SeoDescription) || data.SeoDescription.Length is < 140 or > 160
+            || data.Slug.Length > 80
+            || !IsValidSeo(data.SeoTitle, data.SeoDescription)
+            || !IsValidSeo(data.SeoTitleTr, data.SeoDescriptionTr)
+            || !IsValidSeo(data.SeoTitlePt, data.SeoDescriptionPt)
             || string.IsNullOrWhiteSpace(data.ImagePrompt) || data.ImagePrompt.Length > 2_000
             || !data.ImagePrompt.Contains("no text", StringComparison.OrdinalIgnoreCase)
             || !data.ImagePrompt.Contains("no logos", StringComparison.OrdinalIgnoreCase)
@@ -83,6 +94,10 @@ internal static class PromptCronArticle
 
         return data;
     }
+
+    private static bool IsValidSeo(string? title, string? description) =>
+        !string.IsNullOrWhiteSpace(title) && title.Length <= 300
+        && !string.IsNullOrWhiteSpace(description) && description.Length is >= 140 and <= 160;
 
     internal static bool IsTooSimilar(string body, string previous)
     {
