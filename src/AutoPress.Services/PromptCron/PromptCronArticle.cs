@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace AutoPress.Services.PromptCron;
 
-internal sealed record PromptCronText(string Title, string Subtitle, string Body, string Structure);
+internal sealed record PromptCronText(string Title, string Subtitle, string Body, string Structure, bool LinksProcessed = false);
 internal sealed record PromptCronMetadata(
     string Slug,
     string SeoTitle,
@@ -86,6 +86,8 @@ internal static class PromptCronArticle
             || !IsValidSeo(data.SeoTitle, data.SeoDescription)
             || !IsValidSeo(data.SeoTitleTr, data.SeoDescriptionTr)
             || !IsValidSeo(data.SeoTitlePt, data.SeoDescriptionPt)
+            || AllEqual(data.SeoTitle, data.SeoTitleTr, data.SeoTitlePt)
+            || AllEqual(data.SeoDescription, data.SeoDescriptionTr, data.SeoDescriptionPt)
             || string.IsNullOrWhiteSpace(data.ImagePrompt) || data.ImagePrompt.Length > 2_000
             || !data.ImagePrompt.Contains("no text", StringComparison.OrdinalIgnoreCase)
             || !data.ImagePrompt.Contains("no logos", StringComparison.OrdinalIgnoreCase)
@@ -98,6 +100,10 @@ internal static class PromptCronArticle
     private static bool IsValidSeo(string? title, string? description) =>
         !string.IsNullOrWhiteSpace(title) && title.Length <= 300
         && !string.IsNullOrWhiteSpace(description) && description.Length is >= 140 and <= 160;
+
+    // Three languages must not ship identical wording; that signals untranslated copy.
+    private static bool AllEqual(string? en, string? tr, string? pt) =>
+        string.Equals(en, tr, StringComparison.OrdinalIgnoreCase) && string.Equals(en, pt, StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsTooSimilar(string body, string previous)
     {
