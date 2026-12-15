@@ -42,7 +42,7 @@ The API does not apply migrations automatically on startup by default.
 
 ## Requirements
 
-- .NET SDK `10.0` (`net10.0`)
+- .NET SDK `11.0.101` (`net11.0`)
 
 ## Working Directory and Files
 
