@@ -13,6 +13,7 @@ public sealed class PageService(AppDbContext db, WebsiteService websites, SeoMet
         bool publishedOnly = false,
         bool includeContent = false,
         long? websiteId = null,
+        bool includeNoindex = false,
         CancellationToken cancellationToken = default)
     {
         var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
@@ -20,14 +21,17 @@ public sealed class PageService(AppDbContext db, WebsiteService websites, SeoMet
 
         if (publishedOnly)
         {
-            query = query.Where(page =>
-                page.Status == PostStatus.Published &&
-                !db.SeoMetadata.Any(metadata =>
-                    metadata.WebsiteId == page.WebsiteId &&
-                    metadata.EntityType == "page" &&
-                    metadata.EntityId == page.Id &&
-                    metadata.Robots != null &&
-                    metadata.Robots.StartsWith("noindex")));
+            query = query.Where(page => page.Status == PostStatus.Published);
+            if (!includeNoindex)
+            {
+                query = query.Where(page =>
+                    !db.SeoMetadata.Any(metadata =>
+                        metadata.WebsiteId == page.WebsiteId &&
+                        metadata.EntityType == "page" &&
+                        metadata.EntityId == page.Id &&
+                        metadata.Robots != null &&
+                        metadata.Robots.StartsWith("noindex")));
+            }
         }
 
         return await query
@@ -36,24 +40,46 @@ public sealed class PageService(AppDbContext db, WebsiteService websites, SeoMet
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<PageDto?> FindBySlugAsync(string slug, long? websiteId = null, CancellationToken cancellationToken = default)
+    public async Task<PageDto?> FindBySlugAsync(
+        string slug,
+        long? websiteId = null,
+        bool requirePublished = false,
+        CancellationToken cancellationToken = default)
     {
         var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
-        var page = await db.Pages
+        var query = db.Pages
             .AsNoTracking()
-            .Where(page => page.WebsiteId == resolvedWebsiteId && page.Slug == NormalizeSlug(slug))
+            .Where(page => page.WebsiteId == resolvedWebsiteId && page.Slug == NormalizeSlug(slug));
+
+        if (requirePublished)
+        {
+            query = query.Where(page => page.Status == PostStatus.Published);
+        }
+
+        var page = await query
             .ToPageDtos()
             .SingleOrDefaultAsync(cancellationToken);
 
         return await AttachSeoMetadataAsync(page, cancellationToken);
     }
 
-    public async Task<PageDto?> FindByIdAsync(long id, long? websiteId = null, CancellationToken cancellationToken = default)
+    public async Task<PageDto?> FindByIdAsync(
+        long id,
+        long? websiteId = null,
+        bool requirePublished = false,
+        CancellationToken cancellationToken = default)
     {
         var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
-        var page = await db.Pages
+        var query = db.Pages
             .AsNoTracking()
-            .Where(item => item.Id == id && item.WebsiteId == resolvedWebsiteId)
+            .Where(item => item.Id == id && item.WebsiteId == resolvedWebsiteId);
+
+        if (requirePublished)
+        {
+            query = query.Where(page => page.Status == PostStatus.Published);
+        }
+
+        var page = await query
             .ToPageDtos()
             .SingleOrDefaultAsync(cancellationToken);
         return await AttachSeoMetadataAsync(page, cancellationToken);

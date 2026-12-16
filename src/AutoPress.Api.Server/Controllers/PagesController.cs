@@ -19,7 +19,13 @@ public sealed class PagesController(PageService pages) : ControllerBase
         [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
     {
-        var data = await pages.ListAsync(publishedOnly, includeContent, websiteId, cancellationToken);
+        // Anonymous callers never receive non-public pages regardless of query parameters.
+        if (!this.IsAdminRequest())
+        {
+            publishedOnly = true;
+        }
+
+        var data = await pages.ListAsync(publishedOnly, includeContent, websiteId, cancellationToken: cancellationToken);
         return this.Paginate(data);
     }
 
@@ -27,7 +33,7 @@ public sealed class PagesController(PageService pages) : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<PageDto>> GetBySlug(string slug, [FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var page = await pages.FindBySlugAsync(slug, websiteId, cancellationToken);
+        var page = await pages.FindBySlugAsync(slug, websiteId, requirePublished: !this.IsAdminRequest(), cancellationToken: cancellationToken);
         return page is null ? NotFound() : Ok(page);
     }
 
@@ -35,7 +41,7 @@ public sealed class PagesController(PageService pages) : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<PageDto>> GetById(long id, [FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var page = await pages.FindByIdAsync(id, websiteId, cancellationToken);
+        var page = await pages.FindByIdAsync(id, websiteId, requirePublished: !this.IsAdminRequest(), cancellationToken: cancellationToken);
         return page is null ? NotFound() : Ok(page);
     }
 

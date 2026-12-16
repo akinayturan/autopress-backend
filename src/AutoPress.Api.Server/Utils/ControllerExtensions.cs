@@ -14,6 +14,13 @@ public sealed record Pagination<T>
 
 public static class ControllerExtensions
 {
+    /// <summary>
+    /// True when the request carries an authenticated Admin principal.
+    /// Anonymous callers of AllowAnonymous endpoints only ever see public (published) content.
+    /// </summary>
+    public static bool IsAdminRequest(this ControllerBase controller)
+        => controller.User.Identity?.IsAuthenticated == true && controller.User.IsInRole("Admin");
+
     public static async Task<Pagination<T>> Paginate<T>(
         this ControllerBase controller,
         IQueryable<T> source,

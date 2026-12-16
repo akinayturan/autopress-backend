@@ -38,6 +38,24 @@ public sealed class WebsiteService(AppDbContext db)
             .ToWebsiteDtos()
             .SingleOrDefaultAsync(cancellationToken);
 
+    /// <summary>
+    /// Resolves an active website strictly by its site key (slug).
+    /// Returns null when the key is missing or inactive; never falls back to the default website.
+    /// </summary>
+    public Task<long?> ResolveActiveIdByKeyAsync(string siteKey, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(siteKey))
+        {
+            return Task.FromResult<long?>(null);
+        }
+
+        return db.Websites
+            .AsNoTracking()
+            .Where(website => website.IsActive && website.Slug == NormalizeSlug(siteKey))
+            .Select(website => (long?)website.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<long> ResolveIdAsync(long? websiteId, CancellationToken cancellationToken = default)
     {
         var query = db.Websites.AsNoTracking().Where(website => website.IsActive);
@@ -48,6 +66,28 @@ public sealed class WebsiteService(AppDbContext db)
         return resolvedId ?? throw new ArgumentException(websiteId is null
             ? "A default active website is required."
             : "Website was not found or is inactive.");
+    }
+
+    /// <summary>
+    /// Idempotently registers a website by site key: creates it when missing,
+    /// otherwise updates the existing website. Re-running with the same inputs is a no-op.
+    /// </summary>
+    public async Task<WebsiteDto> EnsureAsync(UpsertWebsiteRequest request, CancellationToken cancellationToken = default)
+    {
+        var slug = NormalizeSlug(request.Slug);
+        var existing = await db.Websites
+            .AsNoTracking()
+            .Where(website => website.Slug == slug)
+            .Select(website => (long?)website.Id)
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (existing is null)
+        {
+            return await CreateAsync(request, cancellationToken);
+        }
+
+        return await UpdateAsync(existing.Value, request, cancellationToken)
+            ?? throw new InvalidOperationException("Website could not be loaded after ensure.");
     }
 
     public async Task<WebsiteDto> CreateAsync(UpsertWebsiteRequest request, CancellationToken cancellationToken = default)
@@ -158,9 +198,15 @@ public sealed class WebsiteService(AppDbContext db)
 
         if (website.IsDefault)
         {
-            await db.Websites
+            // Tracked update (instead of ExecuteUpdateAsync) so the same code path
+            // works on every provider, including the in-memory test provider.
+            var otherDefaults = await db.Websites
                 .Where(item => item.IsDefault && item.Id != website.Id)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.IsDefault, false), cancellationToken);
+                .ToListAsync(cancellationToken);
+            foreach (var other in otherDefaults)
+            {
+                other.IsDefault = false;
+            }
         }
     }
 

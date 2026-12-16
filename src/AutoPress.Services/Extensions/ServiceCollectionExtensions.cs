@@ -11,6 +11,7 @@ public static class ServiceCollectionExtensions
             .AddScoped<SeoMetadataService>()
             .AddScoped<PostService>()
             .AddScoped<PageService>()
+            .AddScoped<PublicSiteService>()
             .AddScoped<ScheduledPostPublisherJob>()
             .AddScoped<PromptService>()
             .AddScoped<PromptInputService>()

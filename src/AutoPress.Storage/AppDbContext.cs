@@ -12,6 +12,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<MediaFileEntity> MediaFiles => Set<MediaFileEntity>();
     public DbSet<CategoryEntity> Categories => Set<CategoryEntity>();
     public DbSet<TagEntity> Tags => Set<TagEntity>();
+    public DbSet<CommentEntity> Comments => Set<CommentEntity>();
     public DbSet<UserEntity> Users => Set<UserEntity>();
     public DbSet<TokenEntity> Tokens => Set<TokenEntity>();
     public DbSet<LanguageEntity> Languages => Set<LanguageEntity>();
@@ -211,6 +212,29 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .WithMany(x => x.Posts)
                 .HasForeignKey(x => x.TagId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CommentEntity>(comment =>
+        {
+            comment.ToTable("comments");
+            comment.HasIndex(x => new { x.WebsiteId, x.WordPressId }).IsUnique();
+            comment.HasIndex(x => new { x.PostId, x.Status });
+            comment.Property(x => x.AuthorName).HasMaxLength(255);
+            comment.Property(x => x.Status).HasConversion<string>().HasMaxLength(32);
+            comment.Property(x => x.WordPressStatus).HasMaxLength(64);
+            comment.Property(x => x.CommentType).HasMaxLength(32);
+            comment.HasOne(x => x.Website)
+                .WithMany()
+                .HasForeignKey(x => x.WebsiteId)
+                .OnDelete(DeleteBehavior.Cascade);
+            comment.HasOne(x => x.Post)
+                .WithMany()
+                .HasForeignKey(x => x.PostId)
+                .OnDelete(DeleteBehavior.Cascade);
+            comment.HasOne(x => x.ParentComment)
+                .WithMany(x => x.Replies)
+                .HasForeignKey(x => x.ParentCommentId)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         modelBuilder.Entity<UserEntity>(user =>

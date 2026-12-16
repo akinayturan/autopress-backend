@@ -247,12 +247,26 @@ public sealed class PostService(AppDbContext db, WebsiteService websites, SeoMet
         return await AttachSeoMetadataAsync(post, cancellationToken);
     }
 
-    public async Task<PostDto?> FindByIdAsync(long id, long? websiteId = null, CancellationToken cancellationToken = default)
+    public async Task<PostDto?> FindByIdAsync(
+        long id,
+        long? websiteId = null,
+        bool requirePublished = false,
+        CancellationToken cancellationToken = default)
     {
         var resolvedWebsiteId = await websites.ResolveIdAsync(websiteId, cancellationToken);
-        var post = await db.Posts
+        var query = db.Posts
             .AsNoTracking()
-            .Where(post => post.Id == id && post.WebsiteId == resolvedWebsiteId)
+            .Where(post => post.Id == id && post.WebsiteId == resolvedWebsiteId);
+
+        if (requirePublished)
+        {
+            var now = DateTimeOffset.UtcNow;
+            query = query.Where(post =>
+                post.Status == PostStatus.Published ||
+                (post.Status == PostStatus.Scheduled && post.PublishedAt <= now));
+        }
+
+        var post = await query
             .ToPostDtos()
             .SingleOrDefaultAsync(cancellationToken);
 

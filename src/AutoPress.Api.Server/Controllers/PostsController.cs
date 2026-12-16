@@ -28,6 +28,13 @@ public sealed class PostsController(PostService posts) : ControllerBase
         [FromQuery] long? websiteId,
         CancellationToken cancellationToken)
     {
+        // Anonymous callers never receive non-public content regardless of query parameters.
+        if (!this.IsAdminRequest())
+        {
+            publishedOnly = true;
+            status = null;
+        }
+
         var query = await posts.ListQueryAsync(category, tag, publishedOnly, postType, status, publishedDate, includeContent, includeTaxonomies: !summaryOnly, take: take, languageCode: languageCode, archive: archive, websiteId: websiteId, cancellationToken: cancellationToken);
         var page = await this.Paginate(query, orderSupported: false, cancellationToken);
         return page with { data = await posts.EnrichSeoMetadataAsync(page.data, languageCode, cancellationToken) };
@@ -75,7 +82,7 @@ public sealed class PostsController(PostService posts) : ControllerBase
         => new()
         {
             Count = await posts.CountAsync(
-                publishedOnly: publishedOnly,
+                publishedOnly: publishedOnly || !this.IsAdminRequest(),
                 postType: string.IsNullOrWhiteSpace(postType) ? "post" : postType,
                 websiteId: websiteId,
                 cancellationToken: cancellationToken)
@@ -112,7 +119,7 @@ public sealed class PostsController(PostService posts) : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<PostDto>> Get(long id, [FromQuery] long? websiteId, CancellationToken cancellationToken)
     {
-        var post = await posts.FindByIdAsync(id, websiteId, cancellationToken);
+        var post = await posts.FindByIdAsync(id, websiteId, requirePublished: !this.IsAdminRequest(), cancellationToken: cancellationToken);
         return post is null ? NotFound() : Ok(post);
     }
 
