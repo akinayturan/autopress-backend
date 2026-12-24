@@ -75,7 +75,7 @@ public sealed class PromptCronProcessor(
             var text = await providers.WriteAsync(English, PromptCronArticle.Brief(brief.Content, brief.TopicTitle, brief.CategoryName), 6144, token);
             english = PromptCronArticle.Parse(text);
             var recent = await db.Posts.Where(post => post.WebsiteId == run.WebsiteId && post.PostType == "post"
-                    && post.Status == PostStatus.Published && post.ContentEn != null)
+                    && (post.Status == PostStatus.Published || post.Status == PostStatus.Scheduled) && post.ContentEn != null)
                 .OrderByDescending(post => post.PublishedAt).Take(100).Select(post => post.ContentEn!).ToListAsync(token);
             if (recent.Any(previous => PromptCronArticle.IsTooSimilar(english.Body, previous)))
                 throw new PromptCronProviderException("The English article is too similar to a recent post.", true);
@@ -148,7 +148,7 @@ public sealed class PromptCronProcessor(
 
         await StageAsync(run, "Publishing", token);
         await PublishAsync(run, english, turkish, portuguese, metadata, token);
-        await VerifyAsync(run, token);
+        if (run.Status != "Scheduled") await VerifyAsync(run, token);
     }
 
     private async Task<PromptCronText> TranslateAsync(PromptCronText english, string language, CancellationToken token)
@@ -281,14 +281,15 @@ public sealed class PromptCronProcessor(
         var now = DateTimeOffset.UtcNow;
         var publishedCount = await db.Posts.CountAsync(post => post.WebsiteId == run.WebsiteId && post.PostType == "post"
             && post.PublishedAt >= start && post.PublishedAt < end
-            && (post.Status == PostStatus.Published || (post.Status == PostStatus.Scheduled && post.PublishedAt <= now)), token);
+            && (post.Status == PostStatus.Published || post.Status == PostStatus.Scheduled), token);
         if (publishedCount >= PromptCronQueue.MaxArticlesPerDay)
             throw new PromptCronProviderException("The target date already has the maximum number of articles.", false);
 
         var publishedAt = input.ScheduledAt?.ToUniversalTime()
             ?? PromptCronQueue.ToUtc(input.PromptDate, input.PromptTime ?? TimeOnly.MinValue);
-        if (publishedAt < start || publishedAt >= end || publishedAt > now)
-            throw new PromptCronProviderException("The prompt's publication time is outside the due calendar date.", false);
+        if (publishedAt < start || publishedAt >= end)
+            throw new PromptCronProviderException("The prompt's publication time is outside the planned calendar date.", false);
+        var status = publishedAt > now ? PostStatus.Scheduled : PostStatus.Published;
 
         var slug = metadata.Slug;
         if (await db.Posts.AnyAsync(post => post.WebsiteId == run.WebsiteId && post.Slug == slug, token))
@@ -318,7 +319,7 @@ public sealed class PromptCronProcessor(
                 WebsiteId = run.WebsiteId, Slug = slug, TitleEn = en.Title, TitleTr = tr.Title, TitlePt = pt.Title,
                 SubtitleEn = en.Subtitle, SubtitleTr = tr.Subtitle, SubtitlePt = pt.Subtitle,
                 ContentEn = en.Body, ContentTr = tr.Body, ContentPt = pt.Body,
-                Status = PostStatus.Published, PublishedAt = publishedAt, FeaturedImageId = media.Id,
+                Status = status, PublishedAt = publishedAt, FeaturedImageId = media.Id,
                 CategoryIds = input.CategoryId is { } category ? [category] : []
             }, token);
 
@@ -344,7 +345,7 @@ public sealed class PromptCronProcessor(
             }
 
             var publicUrl = options.Value.PublicBaseUrl.TrimEnd('/') + "/" + Uri.EscapeDataString(post.Slug);
-            input.Status = "Published";
+            input.Status = status.ToString();
             input.MediaFileId = media.Id;
             input.ImageFilePath = stored.PublicUrl.TrimStart('/');
             input.UpdatedAt = now;
@@ -353,14 +354,18 @@ public sealed class PromptCronProcessor(
             link.Slug = post.Slug;
             link.PostUrl = publicUrl;
             link.PublishedAt = publishedAt;
-            link.PublishResult = "Published by Prompt Cron.";
+            link.PublishResult = $"{status} by Prompt Cron.";
             link.UpdatedAt = now;
             if (input.PromptPost is null) db.PromptPosts.Add(link);
 
             run.PostId = post.Id;
             run.PostUrl = publicUrl;
             run.Cover = null;
-            await StageAsync(run, "Verifying", token);
+            // Future pages intentionally return 404. Complete their run atomically with the post.
+            if (status == PostStatus.Scheduled)
+                await CompleteAsync(run, status, token);
+            else
+                await StageAsync(run, "Verifying", token);
             commitStarted = true;
             await transaction.CommitAsync(token);
         }
@@ -378,7 +383,12 @@ public sealed class PromptCronProcessor(
         if (!await providers.IsPublicAsync(run.PostUrl!, token))
             throw new PromptCronProviderException("The post was saved, but its public page is not reachable yet.", true);
 
-        run.Status = "Published";
+        await CompleteAsync(run, PostStatus.Published, token);
+    }
+
+    private async Task CompleteAsync(PromptCronRunEntity run, PostStatus status, CancellationToken token)
+    {
+        run.Status = status.ToString();
         run.Stage = "Complete";
         run.Error = null;
         run.LeaseId = null;

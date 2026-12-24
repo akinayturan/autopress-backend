@@ -170,7 +170,7 @@ public sealed class PromptCronProviders(HttpClient http, IOptions<PromptCronOpti
     private static async Task EnsureSuccessAsync(HttpResponseMessage response, string provider, CancellationToken token)
     {
         if (response.IsSuccessStatusCode) return;
-        var retryable = response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.RequestTimeout || (int)response.StatusCode >= 500;
+        var retryable = response.StatusCode is HttpStatusCode.RequestTimeout || (int)response.StatusCode >= 500;
         var retryAfter = response.Headers.RetryAfter;
         var delay = retryAfter?.Delta ?? (retryAfter?.Date - DateTimeOffset.UtcNow);
         string? code = null;

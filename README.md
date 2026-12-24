@@ -150,7 +150,7 @@ Shell wrappers are also available:
 ### Prompt Cron
 
 In the portal, open **Admin → Prompt Cron** to see the first due prompt on a
-day without a published article. **Generate and publish one article** queues
+day with fewer than five published or scheduled posts. **Generate and publish one article** queues
 exactly one prompt. The page shows progress and links to the public article
 after verification. A failed run can be retried from its last saved stage.
 
@@ -161,6 +161,16 @@ and the default public origin is `https://eskipano.com`. Override these with
 `PromptCron__StartDate` and `PromptCron__PublicBaseUrl` for another installation.
 Dates use Europe/Istanbul. The worker is disabled by default and runs only jobs
 explicitly queued by an administrator.
+
+For Eski Pano backfill, deploy the matching API first. Set `AUTOPRESS_USERNAME`,
+`AUTOPRESS_PASSWORD`, and `AUTOPRESS_CLIENT_SECRET` in the CLI environment.
+`bun scripts/backfill-prompt-cron.mjs --dry-run` lists unlinked planned inputs
+before the server applies its start date and daily cap. Without `--dry-run`,
+the CLI publishes due inputs first, then schedules future ones at their stored
+UTC timestamps. Scheduled pages are intentionally unavailable before release.
+Use `--limit=N` or `--to=YYYY-MM-DD` to bound the session. By default it exits
+when no eligible inputs remain or a run fails. Resolve provider errors before
+restarting; the CLI resumes the failed input from its saved stage.
 
 ### 5) WordPress publishing
 

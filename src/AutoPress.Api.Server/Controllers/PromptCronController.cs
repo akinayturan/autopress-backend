@@ -10,7 +10,8 @@ namespace AutoPress.Api.Server.Controllers;
 public sealed class PromptCronController(PromptCronQueue queue) : ControllerBase
 {
     [HttpGet]
-    public Task<PromptCronOverview> Overview(CancellationToken token) => queue.GetOverviewAsync(token);
+    public Task<PromptCronOverview> Overview(CancellationToken token, [FromQuery] bool includeFuture = false)
+        => queue.GetOverviewAsync(token, includeFuture);
 
     [HttpGet("runs/{id:guid}")]
     public async Task<ActionResult<PromptCronRunView>> Get(Guid id, CancellationToken token)
@@ -21,7 +22,7 @@ public sealed class PromptCronController(PromptCronQueue queue) : ControllerBase
     {
         try
         {
-            var run = await queue.StartAsync(request.PromptInputId, token);
+            var run = await queue.StartAsync(request.PromptInputId, token, request.IncludeFuture);
             return AcceptedAtAction(nameof(Get), new { id = run.Id }, run);
         }
         catch (PromptCronConflict conflict)
@@ -45,4 +46,4 @@ public sealed class PromptCronController(PromptCronQueue queue) : ControllerBase
     }
 }
 
-public sealed record StartPromptCronRun(long PromptInputId);
+public sealed record StartPromptCronRun(long PromptInputId, bool IncludeFuture = false);
