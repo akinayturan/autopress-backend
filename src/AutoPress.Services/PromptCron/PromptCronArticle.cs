@@ -33,8 +33,37 @@ internal static class PromptCronArticle
             if (EditorialSections.Contains(sections[index])) guide.Add(sections[index + 1].Trim());
         }
 
-        var rules = guide.Count == 0 ? content : string.Join("\n\n", guide);
+        var rules = guide.Count == 0 ? EnglishBrief(content) : string.Join("\n\n", guide);
         return $"Topic: {title}\nCategory: {category}\n\n{rules}";
+    }
+
+    // The unnumbered editor template describes a single multilingual JSON response.
+    // Cron handles translations, metadata and images separately and needs an HTML draft.
+    private static string EnglishBrief(string content)
+    {
+        var lines = content.ReplaceLineEndings("\n").Split('\n');
+        if (!lines.Any(line => line.Trim() == "OUTPUT FORMAT") ||
+            !lines.Any(line => line.Trim() == "CORE WORKFLOW"))
+            return content;
+
+        var editorial = new List<string>();
+        var include = true;
+        foreach (var line in lines)
+        {
+            var heading = line.Trim();
+            if (heading is "CORE WORKFLOW" or "SEO AND DISCOVERABILITY" or "TITLE AND SUBTITLE RULES"
+                or "HTML RULES" or "IMAGE REQUIREMENTS" or "OUTPUT FORMAT" or "FINAL VALIDATION"
+                || heading.StartsWith("STAGE 3 ", StringComparison.Ordinal)
+                || heading.StartsWith("STAGE 4 ", StringComparison.Ordinal))
+                include = false;
+            else if (heading.StartsWith("STAGE 1 ", StringComparison.Ordinal)
+                || heading == "PEOPLE-FIRST AND ORIGINALITY REQUIREMENTS")
+                include = true;
+
+            if (include)
+                editorial.Add(line);
+        }
+        return string.Join("\n", editorial).Trim();
     }
 
     internal static PromptCronText Parse(string text, PromptCronText? source = null)

@@ -37,6 +37,7 @@ public sealed class PromptCronProcessor(
         not, do not mention, estimate, or invent any search metrics.
 
         Build the narrative around concrete period details. Do not translate yet.
+        Start directly with <h1> and finish with </p>. Do not include JSON, Markdown fences or inline markup.
         """;
 
     private const string Metadata = """
