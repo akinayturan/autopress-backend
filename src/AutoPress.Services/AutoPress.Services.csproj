@@ -6,6 +6,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="AutoPress.Tests" />
     <PackageReference Include="JustScheduler" Version="0.8.0" />
   </ItemGroup>
 

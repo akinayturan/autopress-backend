@@ -82,7 +82,7 @@ internal static class PromptCronArticle
 
         var data = JsonSerializer.Deserialize<PromptCronMetadata>(value, Json);
         if (data is null || string.IsNullOrWhiteSpace(data.Slug) || !Regex.IsMatch(data.Slug, "^[a-z0-9]+(?:-[a-z0-9]+)*$", RegexOptions.NonBacktracking)
-            || data.Slug.Length > 80
+            || data.Slug.Length > PromptCronSlug.MaxLength
             || !IsValidSeo(data.SeoTitle, data.SeoDescription)
             || !IsValidSeo(data.SeoTitleTr, data.SeoDescriptionTr)
             || !IsValidSeo(data.SeoTitlePt, data.SeoDescriptionPt)

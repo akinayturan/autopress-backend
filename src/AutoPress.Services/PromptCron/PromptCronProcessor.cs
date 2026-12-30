@@ -291,9 +291,9 @@ public sealed class PromptCronProcessor(
             throw new PromptCronProviderException("The prompt's publication time is outside the planned calendar date.", false);
         var status = publishedAt > now ? PostStatus.Scheduled : PostStatus.Published;
 
-        var slug = metadata.Slug;
-        if (await db.Posts.AnyAsync(post => post.WebsiteId == run.WebsiteId && post.Slug == slug, token))
-            throw new PromptCronProviderException("A post with the generated slug already exists.", false);
+        var slug = await PromptCronSlug.ResolveAsync(db, run.WebsiteId, metadata.Slug, en.Body, token);
+        if (slug != metadata.Slug)
+            run.MetadataJson = JsonSerializer.Serialize(metadata with { Slug = slug });
 
         var extension = run.CoverType switch
         {
